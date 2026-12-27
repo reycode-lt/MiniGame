@@ -528,7 +528,8 @@ function maybeAi() {
         let best = null;
         targets.forEach((b) => {
             pockets.forEach(([px, py]) => {
-                const score = Math.hypot(b.x - px, b.y - py) + Math.hypot(cue.x - b.x, cue.y - b.y) * 0.4;
+                const cut = Math.abs(Math.atan2(py - b.y, px - b.x) - Math.atan2(b.y - cue.y, b.x - cue.x));
+                const score = Math.hypot(b.x - px, b.y - py) + Math.hypot(cue.x - b.x, cue.y - b.y) * 0.35 + cut * 180;
                 if (!best || score < best.score) best = { b, px, py, score };
             });
         });
@@ -536,8 +537,8 @@ function maybeAi() {
         const len = Math.hypot(dx, dy) || 1;
         const ghostX = best.b.x - dx / len * R * 2;
         const ghostY = best.b.y - dy / len * R * 2;
-        const angle = Math.atan2(ghostY - cue.y, ghostX - cue.x) + (Math.random() - 0.5) * 0.035;
-        shoot(angle, 11 + Math.random() * 4, true);
+        const angle = Math.atan2(ghostY - cue.y, ghostX - cue.x) + (Math.random() - 0.5) * 0.008;
+        shoot(angle, Math.min(17, 8 + best.score / 55), true);
     }, 900);
 }
 
