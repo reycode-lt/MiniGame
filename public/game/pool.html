@@ -84,7 +84,7 @@ input[type=range] { accent-color: #fff; padding: 0; }
 <div class="modes">
 <button id="aiBtn">Vs AI</button>
 <button id="onlineBtn">Vs User Online</button>
-<button id="createBtn" class="ghost">Undang Teman</button>
+<button id="createBtn" class="ghost">Create Room</button>
 </div>
 <div class="joinrow">
 <input id="roomInput" maxlength="6" placeholder="Kode ruangan teman">
@@ -560,7 +560,13 @@ socket.on("poolWaiting", () => {
     document.getElementById("status").textContent = "Menunggu user online lain masuk. Biarkan halaman ini terbuka yaa.";
 });
 socket.on("poolRoom", (data) => {
-    document.getElementById("status").innerHTML = "Kode ruangan kamu: <b style='font-size:22px;letter-spacing:2px;'>" + data.code + "</b><br>Kirim kode ini ke temanmu, dia masukkan di kolom kode ruangan. Menunggu teman gabung...";
+    const link = "https://minigame.reycode.loc.cc/join/8ballpool/" + data.code;
+    document.getElementById("status").innerHTML = "Room dibuat. Kode: <b style='font-size:22px;letter-spacing:2px;'>" + data.code + "</b><br>Link undang teman:<br><b style='word-break:break-all;'>" + link + "</b><br><button id='copyLinkBtn' style='margin-top:10px;padding:10px 16px;'>Salin Link</button><br><span style='display:inline-block;margin-top:10px;'>Menunggu teman gabung...</span>";
+    document.getElementById("copyLinkBtn").addEventListener("click", () => {
+        navigator.clipboard.writeText(link).then(() => {
+            document.getElementById("copyLinkBtn").textContent = "Link Tersalin";
+        }).catch(() => {});
+    });
 });
 socket.on("poolError", (msg) => {
     document.getElementById("status").textContent = msg;
@@ -589,6 +595,15 @@ socket.on("poolLeft", () => {
 });
 
 (function () {
+    const joinMatch = location.pathname.match(/^\/join\/8ballpool\/([A-Za-z0-9]+)$/);
+    if (joinMatch) {
+        const code = joinMatch[1].toUpperCase();
+        document.getElementById("roomInput").value = code;
+        document.getElementById("status").textContent = "Gabung room " + code + "...";
+        const tryJoin = () => socket.emit("poolJoin", { code, username: myName });
+        if (socket.connected) tryJoin();
+        else socket.on("connect", tryJoin);
+    }
     fetch("/api/me", { headers: { Authorization: "Bearer " + token } })
         .then((r) => r.json())
         .then((data) => {

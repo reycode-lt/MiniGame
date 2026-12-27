@@ -78,7 +78,7 @@ app.get("/profile", (req, res) => {
     res.sendFile(path.join(__dirname, "public", "profile.html"));
 });
 
-app.get(["/game/pool", "/8ballpool"], (req, res) => {
+app.get(["/game/pool", "/8ballpool", "/join/8ballpool/:code"], (req, res) => {
     res.sendFile(path.join(__dirname, "public", "game", "pool.html"));
 });
 
