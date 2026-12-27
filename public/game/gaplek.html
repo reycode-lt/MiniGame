@@ -40,9 +40,9 @@ input::placeholder { color: rgba(255,255,255,.62); text-transform: none; }
 #table { position: relative; height: calc(100dvh - 190px); min-height: 300px; border-radius: 50%; background: radial-gradient(circle at 50% 38%, #1db584, #0b6e4f 52%, #053f30); border: 12px solid #6b3f16; outline: 3px solid rgba(250,204,21,.35); box-shadow: inset 0 0 70px rgba(0,0,0,.45), 0 20px 44px rgba(0,0,0,.65); margin: 8px 4px; }
 #board { position: absolute; inset: 20% 15%; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: center; align-content: center; }
 .dropZone { position: absolute; top: 50%; transform: translateY(-50%); width: 86px; height: 86px; border-radius: 50%; border: 3px dashed rgba(255,255,255,.75); color: #fff; font-weight: 900; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.28); z-index: 5; text-align: center; }
-#dropLeft { left: 50%; top: 50%; transform: translate(-50%, -50%); width: 190px; height: 110px; border-radius: 24px; font-size: 15px; padding: 10px; }
+#dropLeft { left: 50%; top: 50%; transform: translate(-50%, -50%); width: 300px; height: 150px; border-radius: 22px; border: 2px solid rgba(0,0,0,.35); background: rgba(0,0,0,.16); box-shadow: inset 0 0 0 2px rgba(255,255,255,.10); }
 .dropZone.show { display: flex; }
-.dropZone.over { background: rgba(34,197,94,.55); border-color: #fff; }
+.dropZone.over { background: rgba(0,0,0,.30); border-color: rgba(255,255,255,.8); }
 .seat { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 3px; z-index: 6; width: 96px; text-align: center; }
 .seat img { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; border: 3px solid rgba(255,255,255,.65); background: rgba(255,255,255,.18); }
 .seat.active img { border-color: #facc15; box-shadow: 0 0 0 4px rgba(250,204,21,.4); }
@@ -97,6 +97,13 @@ main p, main span, main div, main label, main h1, main h2, main h3, .drawer h2 {
 .playerBox .pname, .playerBox .pinfo { color: #111827 !important; }
 a { color: #1d4ed8 !important; }
 .play, button, .drawer a { color: #111827 !important; }
+/* comic-ui-audit */
+main { max-width: 860px; }
+.card, .game-card { border-radius: 20px !important; }
+#table .seat .sname { color: #ffffff !important; text-shadow: 0 2px 8px #000 !important; }
+#table .seat .scards { color: #ffffff !important; }
+#board > span { color: #ffffff !important; }
+img { max-width: 100%; }
 </style>
 </head>
 <body>
@@ -130,7 +137,7 @@ a { color: #1d4ed8 !important; }
 <div id="playersBar"></div>
 <p id="turnText"></p>
 <div id="table">
-<div class="dropZone" id="dropLeft">LEMPAR KE MEJA</div>
+<div class="dropZone" id="dropLeft"></div>
 <div id="board"></div>
 
 </div>
@@ -338,7 +345,7 @@ function renderPlayers() {
 function render(extra) {
     renderPlayers();
     renderSeats();
-    document.getElementById("board").innerHTML = board.length ? board.map((tile) => tileHtml(tile)).join("") : "<span style='font-weight:700;'>Meja kosong, pasang kartu pertama.</span>";
+    document.getElementById("board").innerHTML = board.length ? board.map((tile) => tileHtml(tile)).join("") : "";
     document.getElementById("hand").innerHTML = hands[myIndex].map((tile, i) => tileHtml(tile, i)).join("");
     document.querySelectorAll("#hand .domino").forEach((el) => {
         el.addEventListener("pointerdown", (event) => startDrag(event, el));
