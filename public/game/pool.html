@@ -23,8 +23,24 @@ input::placeholder { color: rgba(255,255,255,.62); text-transform: none; }
 #status { font-weight: 700; margin-bottom: 12px; line-height: 1.55; }
 #tableWrap { display: none; }
 canvas { width: 100%; border-radius: 18px; border: 1px solid rgba(255,255,255,.26); box-shadow: 0 16px 36px rgba(0,0,0,.6); touch-action: none; background: #14532d; }
-.powerrow { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
-input[type=range] { flex: 1; accent-color: #fff; padding: 0; }
+#playersBar { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: stretch; }
+.playerBox { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px; background: linear-gradient(150deg, rgba(255,255,255,.14), rgba(255,255,255,.05)); border: 1px solid rgba(255,255,255,.22); min-width: 0; }
+.playerBox.active { border-color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 0 0 2px rgba(255,255,255,.35); }
+.playerBox img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; background: rgba(255,255,255,.15); border: 2px solid rgba(255,255,255,.4); flex: 0 0 auto; }
+.playerBox .pname { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.playerBox .pgroup { font-size: 12px; color: rgba(255,255,255,.75); }
+#timerBox { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px 14px; border-radius: 16px; background: #fff; color: #000; font-weight: 800; }
+#timerBox small { font-size: 10px; font-weight: 700; }
+#timerText { font-size: 22px; line-height: 1.1; }
+#playArea { display: grid; grid-template-columns: 92px 1fr 92px; gap: 10px; align-items: stretch; }
+#aimPad { position: relative; border-radius: 18px; background: linear-gradient(150deg, rgba(255,255,255,.16), rgba(255,255,255,.05) 45%, rgba(255,255,255,.10)); border: 1px solid rgba(255,255,255,.26); box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 12px 30px rgba(0,0,0,.55); touch-action: none; min-height: 180px; }
+#aimPad span { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; font-size: 12px; font-weight: 700; color: rgba(255,255,255,.85); }
+#aimKnob { position: absolute; width: 52px; height: 52px; border-radius: 50%; background: #fff; box-shadow: 0 10px 22px rgba(0,0,0,.55), inset 0 -3px 8px rgba(0,0,0,.18); left: 50%; top: 42%; transform: translate(-50%, -50%); }
+#powerCol { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px 8px; border-radius: 18px; background: linear-gradient(150deg, rgba(255,255,255,.16), rgba(255,255,255,.05) 45%, rgba(255,255,255,.10)); border: 1px solid rgba(255,255,255,.26); box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 12px 30px rgba(0,0,0,.55); font-weight: 700; font-size: 13px; }
+#powerCol input[type=range] { writing-mode: vertical-lr; direction: rtl; width: 34px; flex: 1; min-height: 120px; }
+#shootBtn { width: 100%; padding: 13px 4px; }
+@media (max-width: 640px) { #playArea { grid-template-columns: 72px 1fr 72px; gap: 8px; } #aimKnob { width: 44px; height: 44px; } }
+input[type=range] { accent-color: #fff; padding: 0; }
 .hamburger { background: linear-gradient(150deg, rgba(255,255,255,.16), rgba(255,255,255,.05) 45%, rgba(255,255,255,.10)); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); border: 1px solid rgba(255,255,255,.26); border-radius: 14px; width: 46px; height: 46px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; cursor: pointer; box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 8px 20px rgba(0,0,0,.45); padding: 0; }
 .hamburger span { display: block; width: 20px; height: 2px; background: #fff; border-radius: 2px; }
 .drawer { position: fixed; top: 0; right: 0; height: 100dvh; width: min(300px, 84vw); background: linear-gradient(160deg, rgba(255,255,255,.18), rgba(255,255,255,.06) 45%, rgba(255,255,255,.12)); -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); border-left: 1px solid rgba(255,255,255,.26); box-shadow: -18px 0 40px rgba(0,0,0,.55); z-index: 50; transform: translateX(105%); transition: transform .28s ease; padding: 22px 18px; display: flex; flex-direction: column; gap: 10px; }
@@ -63,14 +79,18 @@ input[type=range] { flex: 1; accent-color: #fff; padding: 0; }
 </div>
 </div>
 <div class="card" id="tableWrap">
-<p id="turnText" style="font-weight:700;margin-bottom:12px;"></p>
+<div id="playersBar"></div>
+<p id="turnText" style="font-weight:700;margin:12px 0;"></p>
+<div id="playArea">
+<div id="aimPad"><div id="aimKnob"></div><span>Gerak Stik</span></div>
 <canvas id="table" width="800" height="440"></canvas>
-<div class="powerrow">
-<span>Power</span>
-<input id="power" type="range" min="10" max="100" value="55">
+<div id="powerCol">
+<span>Gas</span>
+<input id="power" type="range" min="10" max="100" value="55" orient="vertical">
 <button id="shootBtn">Tembak</button>
 </div>
-<p style="margin-top:12px;color:rgba(255,255,255,.8);font-size:13px;line-height:1.55;">Sentuh meja untuk arahkan stik, atur power, terus tap Tembak. Masukkan bola solid atau stripe sesuai giliranmu, bola 8 terakhir.</p>
+</div>
+<p style="margin-top:12px;color:rgba(255,255,255,.8);font-size:13px;line-height:1.55;">Kiri buat atur gerak stik, kanan atur gas tembak. Waktu giliran 60 detik, kalau habis pindah ke pemain lain.</p>
 </div>
 </main>
 <script src="/socket.io/socket.io.js"></script>
@@ -109,6 +129,10 @@ let shotPocketed = [];
 let cuePocketed = false;
 let players = [myName, "AI"];
 let gameOver = false;
+let profiles = [{}, {}];
+let aimAngle = 0;
+let turnDeadline = 0;
+let timerInterval = null;
 
 function rack() {
     balls = [{ n: 0, x: 200, y: 220, vx: 0, vy: 0, out: false }];
@@ -131,6 +155,32 @@ function remaining(group) {
     return balls.filter((b) => !b.out && groupOf(b.n) === group).length;
 }
 
+function renderPlayers() {
+    const bar = document.getElementById("playersBar");
+    bar.innerHTML = [0, 1].map((i) => {
+        const photo = profiles[i]?.profilePhoto || "";
+        const group = groups[i] ? (groups[i] === "solid" ? "Solid" : "Stripe") : "Belum kebagi";
+        return "<div class='playerBox" + (turn === i && !gameOver ? " active" : "") + "'><img src='" + photo + "' alt=''><div style='min-width:0;'><div class='pname'>" + players[i] + "</div><div class='pgroup'>" + group + "</div></div></div>";
+    }).join("<div id='timerBox'><small>WAKTU</small><span id='timerText'>60</span></div>");
+}
+
+function startTurnTimer() {
+    clearInterval(timerInterval);
+    turnDeadline = Date.now() + 60000;
+    timerInterval = setInterval(() => {
+        const left = Math.max(0, Math.ceil((turnDeadline - Date.now()) / 1000));
+        const el = document.getElementById("timerText");
+        if (el) el.textContent = left;
+        if (left <= 0 && !moving && !gameOver) {
+            clearInterval(timerInterval);
+            turn = 1 - turn;
+            updateTurn("Waktu habis.");
+            if (mode === "online") socket.emit("poolState", { balls, turn, groups, gameOver });
+            maybeAi();
+        }
+    }, 250);
+}
+
 function startGame(newMode, names, index) {
     mode = newMode;
     players = names;
@@ -141,6 +191,14 @@ function startGame(newMode, names, index) {
     rack();
     document.getElementById("modeCard").style.display = "none";
     document.getElementById("tableWrap").style.display = "block";
+    profiles = [{}, {}];
+    fetch("/api/me", { headers: { Authorization: "Bearer " + token } })
+        .then((r) => r.json())
+        .then((data) => {
+            if (data.ok) profiles[myIndex] = data.user;
+            renderPlayers();
+        })
+        .catch(() => {});
     updateTurn();
     draw();
     maybeAi();
@@ -152,6 +210,8 @@ function myTurn() {
 }
 
 function updateTurn(extra) {
+    renderPlayers();
+    startTurnTimer();
     const groupText = groups[turn] ? " (" + (groups[turn] === "solid" ? "solid" : "stripe") + ")" : "";
     document.getElementById("turnText").textContent = (extra ? extra + " " : "") + "Giliran " + players[turn] + groupText + (myTurn() ? " — giliranmu" : "");
 }
@@ -281,6 +341,7 @@ function finishShot() {
     if (eight) {
         const cleared = groups[shooter] && remaining(groups[shooter]) === 0;
         gameOver = true;
+        clearInterval(timerInterval);
         const winner = cleared && !cuePocketed ? shooter : 1 - shooter;
         document.getElementById("turnText").textContent = "Permainan selesai. Pemenang: " + players[winner] + " 🎱";
         if (mode === "online") socket.emit("poolState", { balls, turn, groups, gameOver, winner });
@@ -347,6 +408,8 @@ function setAim(event) {
     const point = event.touches ? event.touches[0] : event;
     aim.x = (point.clientX - rect.left) / rect.width * W;
     aim.y = (point.clientY - rect.top) / rect.height * H;
+    const cue = balls[0];
+    if (cue) aimAngle = Math.atan2(aim.y - cue.y, aim.x - cue.x);
     draw();
 }
 canvas.addEventListener("pointerdown", setAim);
@@ -354,12 +417,39 @@ canvas.addEventListener("pointermove", (e) => { if (e.buttons) setAim(e); });
 canvas.addEventListener("touchstart", setAim, { passive: true });
 canvas.addEventListener("touchmove", setAim, { passive: true });
 
+const aimPad = document.getElementById("aimPad");
+const aimKnob = document.getElementById("aimKnob");
+let aimDragging = false;
+function moveAimPad(event) {
+    const rect = aimPad.getBoundingClientRect();
+    const point = event.touches ? event.touches[0] : event;
+    let dx = point.clientX - (rect.left + rect.width / 2);
+    let dy = point.clientY - (rect.top + rect.height * 0.42);
+    const max = Math.min(rect.width, rect.height) / 2 - 28;
+    const len = Math.hypot(dx, dy);
+    if (len > max) { dx = dx / len * max; dy = dy / len * max; }
+    aimKnob.style.left = "calc(50% + " + dx + "px)";
+    aimKnob.style.top = "calc(42% + " + dy + "px)";
+    if (len > 6) {
+        aimAngle = Math.atan2(dy, dx);
+        const cue = balls[0];
+        if (cue) {
+            aim.x = cue.x + Math.cos(aimAngle) * 320;
+            aim.y = cue.y + Math.sin(aimAngle) * 320;
+        }
+        draw();
+    }
+}
+aimPad.addEventListener("pointerdown", (e) => { aimDragging = true; aimPad.setPointerCapture(e.pointerId); moveAimPad(e); });
+aimPad.addEventListener("pointermove", (e) => { if (aimDragging) moveAimPad(e); });
+aimPad.addEventListener("pointerup", () => { aimDragging = false; });
+aimPad.addEventListener("touchstart", moveAimPad, { passive: true });
+aimPad.addEventListener("touchmove", moveAimPad, { passive: true });
+
 document.getElementById("shootBtn").addEventListener("click", () => {
     if (!myTurn() || moving || gameOver) return;
-    const cue = balls[0];
-    const angle = Math.atan2(aim.y - cue.y, aim.x - cue.x);
     const power = 4 + Number(document.getElementById("power").value) / 100 * 14;
-    shoot(angle, power, false);
+    shoot(aimAngle, power, false);
 });
 
 document.getElementById("aiBtn").addEventListener("click", () => startGame("ai", [myName, "AI"], 0));
@@ -393,6 +483,7 @@ socket.on("poolShot", (shot) => {
     shoot(shot.angle, shot.power, true);
 });
 socket.on("poolState", (state) => {
+    if (state.turn !== turn) { turn = state.turn; }
     balls = state.balls;
     turn = state.turn;
     groups = state.groups;
