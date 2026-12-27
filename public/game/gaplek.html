@@ -37,11 +37,10 @@ input::placeholder { color: rgba(255,255,255,.62); text-transform: none; }
 #gameWrap:fullscreen > p:last-child { display: none; }
 #gameWrap:-webkit-full-screen { background: #052e22; overflow: hidden; padding: 12px; }
 #playersBar { display: none !important; }
-#table { position: relative; height: calc(100dvh - 190px); min-height: 300px; border-radius: 50%; background: radial-gradient(circle at 50% 42%, #159466, #0b6e4f 55%, #064e3b); border: 10px solid #5b3413; box-shadow: inset 0 0 70px rgba(0,0,0,.45), 0 20px 44px rgba(0,0,0,.65); margin: 8px 4px; }
+#table { position: relative; height: calc(100dvh - 190px); min-height: 300px; border-radius: 50%; background: radial-gradient(circle at 50% 38%, #1db584, #0b6e4f 52%, #053f30); border: 12px solid #6b3f16; outline: 3px solid rgba(250,204,21,.35); box-shadow: inset 0 0 70px rgba(0,0,0,.45), 0 20px 44px rgba(0,0,0,.65); margin: 8px 4px; }
 #board { position: absolute; inset: 18% 13%; display: flex; flex-wrap: wrap; gap: 7px; align-items: center; justify-content: center; align-content: center; }
 .dropZone { position: absolute; top: 50%; transform: translateY(-50%); width: 86px; height: 86px; border-radius: 50%; border: 3px dashed rgba(255,255,255,.75); color: #fff; font-weight: 900; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.28); z-index: 5; text-align: center; }
-#dropLeft { left: 12px; }
-#dropRight { right: 12px; }
+#dropLeft { left: 50%; top: 50%; transform: translate(-50%, -50%); width: 190px; height: 110px; border-radius: 24px; font-size: 15px; padding: 10px; }
 .dropZone.show { display: flex; }
 .dropZone.over { background: rgba(34,197,94,.55); border-color: #fff; }
 .seat { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 3px; z-index: 6; width: 96px; text-align: center; }
@@ -49,7 +48,7 @@ input::placeholder { color: rgba(255,255,255,.62); text-transform: none; }
 .seat.active img { border-color: #facc15; box-shadow: 0 0 0 4px rgba(250,204,21,.4); }
 .seat .sname { font-weight: 900; font-size: 13px; text-shadow: 0 2px 8px #000; max-width: 96px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .seat .scards { font-size: 11px; font-weight: 800; background: rgba(0,0,0,.55); padding: 2px 8px; border-radius: 999px; }
-.domino { width: 76px; height: 40px; background: linear-gradient(150deg, #ffffff, #e5e7eb); border-radius: 9px; border: 2px solid #111827; display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; color: #111827; font-weight: 900; box-shadow: 0 6px 14px rgba(0,0,0,.4); }
+.domino { width: 82px; height: 44px; background: linear-gradient(150deg, #ffffff, #dbeafe 55%, #e5e7eb); border-radius: 9px; border: 2px solid #111827; display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; color: #111827; font-weight: 900; box-shadow: 0 6px 14px rgba(0,0,0,.4); }
 .domino div { position: relative; }
 .pip { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: #111827; transform: translate(-50%, -50%); }
 #hand .domino { touch-action: none; user-select: none; }
@@ -104,12 +103,12 @@ input::placeholder { color: rgba(255,255,255,.62); text-transform: none; }
 <div id="playersBar"></div>
 <p id="turnText"></p>
 <div id="table">
-<div class="dropZone" id="dropLeft">KIRI</div>
+<div class="dropZone" id="dropLeft">LEMPAR KE MEJA</div>
 <div id="board"></div>
-<div class="dropZone" id="dropRight">KANAN</div>
+
 </div>
 <div id="hand"></div>
-<p style="margin-top:12px;color:rgba(255,255,255,.85);font-size:13px;line-height:1.55;text-align:center;">Tap kartu domino, terus tap lingkaran KIRI atau KANAN. Bisa juga ditarik lepas ke lingkaran itu. Kalau tidak ada yang cocok, giliranmu dilewatkan otomatis. Waktu giliran 60 detik.</p>
+<p style="margin-top:12px;color:rgba(255,255,255,.85);font-size:13px;line-height:1.55;text-align:center;">Lempar aja kartunya ke tengah meja, nanti otomatis nyambung ke ujung yang cocok. Bisa tap kartu terus tap meja, atau tarik lepas. Kalau tidak ada yang cocok, giliranmu dilewatkan otomatis. Waktu giliran 60 detik.</p>
 </div>
 </main>
 <script src="/socket.io/socket.io.js"></script>
@@ -149,7 +148,7 @@ let turnDeadline = 0;
 
 function allDominoes() {
     const list = [];
-    for (let a = 0; a <= 6; a++) for (let b = a; b <= 6; b++) list.push([a, b]);
+    for (let a = 0; a <= 9; a++) for (let b = a; b <= 9; b++) list.push([a, b]);
     return list;
 }
 
@@ -199,7 +198,10 @@ function pips(n) {
         3: [[25, 25], [50, 50], [75, 75]],
         4: [[28, 28], [72, 28], [28, 72], [72, 72]],
         5: [[25, 25], [75, 25], [50, 50], [25, 75], [75, 75]],
-        6: [[28, 22], [72, 22], [28, 50], [72, 50], [28, 78], [72, 78]]
+        6: [[28, 22], [72, 22], [28, 50], [72, 50], [28, 78], [72, 78]],
+        7: [[25, 20], [75, 20], [50, 35], [25, 50], [75, 50], [25, 80], [75, 80]],
+        8: [[28, 18], [72, 18], [28, 39], [72, 39], [28, 61], [72, 61], [28, 82], [72, 82]],
+        9: [[25, 18], [50, 18], [75, 18], [25, 50], [50, 50], [75, 50], [25, 82], [50, 82], [75, 82]]
     };
     return spots[n].map(([x, y]) => "<span class='pip' style='left:" + x + "%;top:" + y + "%;'></span>").join("");
 }
@@ -238,10 +240,9 @@ function updateDropZones() {
     const show = myTurn() && !gameOver;
     const leftEl = document.getElementById("dropLeft");
     const rightEl = document.getElementById("dropRight");
-    const anyLeft = hands[myIndex].some((tile) => canPlace(tile, "left"));
-    const anyRight = hands[myIndex].some((tile) => canPlace(tile, "right"));
-    leftEl.classList.toggle("show", show && anyLeft);
-    rightEl.classList.toggle("show", show && anyRight);
+    const any = hands[myIndex].some((tile) => playable(tile));
+    leftEl.classList.toggle("show", show && any);
+    if (rightEl) rightEl.classList.remove("show");
 }
 
 let dragTile = null;
@@ -274,7 +275,7 @@ function moveDrag(event) {
     if (!dragTile) return;
     dragTile.style.left = (event.clientX - 38) + "px";
     dragTile.style.top = (event.clientY - 20) + "px";
-    ["dropLeft", "dropRight"].forEach((id) => {
+    ["dropLeft"].forEach((id) => {
         const zone = document.getElementById(id);
         const rect = zone.getBoundingClientRect();
         zone.classList.toggle("over", zone.classList.contains("show") && event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom);
@@ -285,8 +286,8 @@ function finishDrag(event) {
     if (dragTile) dragTile.remove();
     dragTile = null;
     let placed = false;
-    ["left", "right"].forEach((side) => {
-        const zone = document.getElementById(side === "left" ? "dropLeft" : "dropRight");
+    ["left"].forEach((side) => {
+        const zone = document.getElementById("dropLeft");
         const rect = zone.getBoundingClientRect();
         zone.classList.remove("over");
         if (!placed && zone.classList.contains("show") && event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom) {
@@ -298,7 +299,7 @@ function finishDrag(event) {
 }
 
 document.getElementById("dropLeft").addEventListener("click", () => doPlace("left"));
-document.getElementById("dropRight").addEventListener("click", () => doPlace("right"));
+
 
 function renderPlayers() {
     document.getElementById("playersBar").innerHTML = players.map((_, i) => {
@@ -381,15 +382,34 @@ function nextTurn(extra) {
     autoPassCheck();
 }
 
+function playSound(kind) {
+    try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.frequency.value = kind === "win" ? 880 : kind === "pass" ? 220 : 520;
+        gain.gain.setValueAtTime(0.12, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.18);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.2);
+    } catch (err) {}
+}
+
 function doPlace(side) {
     if (!myTurn() || gameOver || selected < 0) return;
     const tile = hands[myIndex][selected];
-    if (!tile || !canPlace(tile, side)) {
-        render("Kartu itu tidak cocok di sisi itu.");
+    if (!tile || !playable(tile)) {
+        playSound("pass");
+        render("Kartu itu tidak cocok, lempar kartu lain.");
         return;
     }
+    const [left, right] = ends();
+    const autoSide = !board.length ? "right" : (tile.includes(left) && !tile.includes(right) ? "left" : "right");
     hands[myIndex].splice(selected, 1);
-    place(tile, side);
+    place(tile, autoSide);
+    playSound("place");
     nextTurn();
 }
 
@@ -461,7 +481,7 @@ function maybeAi() {
 
 function deal() {
     const deck = shuffle(allDominoes());
-    const perPlayer = players.length >= 5 ? 5 : 7;
+    const perPlayer = 7;
     hands = players.map((_, i) => deck.slice(i * perPlayer, (i + 1) * perPlayer));
     stock = deck.slice(players.length * perPlayer);
     board = [];
