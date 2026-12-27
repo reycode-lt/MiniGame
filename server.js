@@ -3,6 +3,7 @@ const http = require("http");
 const path = require("path");
 const mongoose = require("mongoose");
 const { Server } = require("socket.io");
+const crypto = require("crypto");
 
 const app = express();
 const server = http.createServer(app);
@@ -26,6 +27,8 @@ if (process.env.MONGODB_URI) {
 
 const userSchema = new mongoose.Schema({
     username: { type: String, required: true, unique: true, trim: true, maxlength: 24 },
+    passwordHash: { type: String, default: "" },
+    token: { type: String, default: "" },
     bestScore: { type: Number, default: 0 },
     totalScore: { type: Number, default: 0 },
     gamesPlayed: { type: Number, default: 0 },
@@ -41,16 +44,85 @@ const scoreSchema = new mongoose.Schema({
 }, { timestamps: true });
 const Score = mongoose.models.Score || mongoose.model("Score", scoreSchema);
 
+app.get("/game", (req, res) => {
+    res.sendFile(path.join(__dirname, "public", "game.html"));
+});
+
+app.get("/dashboard", (req, res) => {
+    res.sendFile(path.join(__dirname, "public", "dashboard.html"));
+});
+
+app.get("/rank", (req, res) => {
+    res.sendFile(path.join(__dirname, "public", "rank.html"));
+});
+
 app.get("/users", (req, res) => {
-    res.sendFile(path.join(__dirname, "public", "users.html"));
+    res.redirect("/dashboard");
 });
 
 app.get("/pringkat", (req, res) => {
-    res.sendFile(path.join(__dirname, "public", "pringkat.html"));
+    res.redirect("/rank");
 });
 
 app.get("/peringkat", (req, res) => {
-    res.redirect("/pringkat");
+    res.redirect("/rank");
+});
+
+function hashPassword(password) {
+    return crypto.createHash("sha256").update("reycode-minigame:" + password).digest("hex");
+}
+
+function publicUser(user) {
+    return {
+        username: user.username,
+        bestScore: user.bestScore,
+        totalScore: user.totalScore,
+        gamesPlayed: user.gamesPlayed,
+        wins: user.wins,
+        lastPlayedAt: user.lastPlayedAt
+    };
+}
+
+app.post("/api/register", async (req, res) => {
+    const username = String(req.body.username || "").trim().slice(0, 24);
+    const password = String(req.body.password || "");
+    if (!username || password.length < 4) {
+        return res.status(400).json({ ok: false, error: "Username dan password minimal 4 karakter." });
+    }
+    if (!dbReady) return res.status(503).json({ ok: false, error: "Database belum tersambung." });
+    const existing = await User.findOne({ username });
+    if (existing && existing.passwordHash) {
+        return res.status(409).json({ ok: false, error: "Username sudah dipakai." });
+    }
+    const token = crypto.randomBytes(24).toString("hex");
+    const user = await User.findOneAndUpdate(
+        { username },
+        { $set: { passwordHash: hashPassword(password), token } },
+        { upsert: true, new: true }
+    );
+    res.json({ ok: true, token, user: publicUser(user) });
+});
+
+app.post("/api/login", async (req, res) => {
+    const username = String(req.body.username || "").trim().slice(0, 24);
+    const password = String(req.body.password || "");
+    if (!dbReady) return res.status(503).json({ ok: false, error: "Database belum tersambung." });
+    const user = await User.findOne({ username });
+    if (!user || user.passwordHash !== hashPassword(password)) {
+        return res.status(401).json({ ok: false, error: "Username atau password salah." });
+    }
+    user.token = crypto.randomBytes(24).toString("hex");
+    await user.save();
+    res.json({ ok: true, token: user.token, user: publicUser(user) });
+});
+
+app.get("/api/me", async (req, res) => {
+    const token = String(req.headers.authorization || "").replace("Bearer ", "");
+    if (!dbReady || !token) return res.status(401).json({ ok: false });
+    const user = await User.findOne({ token });
+    if (!user) return res.status(401).json({ ok: false });
+    const rank = await User.countDocuments({ bestScore: { $gt: user.bestScore } }) + 1;
+    res.json({ ok: true, user: publicUser(user), rank });
 });
 
 app.get("/api/users", async (req, res) => {

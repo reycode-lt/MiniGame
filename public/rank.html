@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Peringkat - ReyCode MiniGame</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: Arial, sans-serif; }
+body { background: #fff7e0; color: #1f2937; min-height: 100vh; }
+header { background: #facc15; border-bottom: 3px solid #111827; padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+header h1 { font-size: 22px; }
+nav a { color: #111827; font-weight: bold; text-decoration: none; margin-left: 14px; }
+main { max-width: 760px; margin: 0 auto; padding: 18px; }
+.card { background: #ffffff; border: 3px solid #111827; border-radius: 16px; padding: 18px; box-shadow: 5px 5px 0 #111827; }
+.row { display: flex; justify-content: space-between; align-items: center; padding: 12px 4px; border-bottom: 2px solid #e5e7eb; font-weight: bold; }
+.rank { background: #facc15; border: 2px solid #111827; border-radius: 50%; width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; margin-right: 10px; }
+.small { color: #6b7280; font-size: 13px; font-weight: normal; }
+</style>
+</head>
+<body>
+<header>
+<h1>ReyCode MiniGame</h1>
+<nav>
+<a href="/dashboard">Dashboard</a>
+<a href="/game">Game</a>
+<a href="/rank">Rank</a>
+</nav>
+</header>
+<main>
+<div class="card">
+<h2>Peringkat Skor</h2>
+<div id="list">Memuat...</div>
+</div>
+</main>
+<script>
+fetch("/api/pringkat").then((r) => r.json()).then((data) => {
+    const list = document.getElementById("list");
+    if (!data.db) {
+        list.textContent = "Database MongoDB belum tersambung. Isi MONGODB_URI di environment variable.";
+        return;
+    }
+    if (!data.peringkat.length) {
+        list.textContent = "Belum ada peringkat. Main dulu yuk.";
+        return;
+    }
+    list.innerHTML = data.peringkat.map((u, i) =>
+        '<div class="row"><span><span class="rank">' + (i + 1) + '</span>' + u.username + '<br><span class="small">Total skor ' + u.totalScore + ' - Main ' + u.gamesPlayed + ' kali</span></span><span>' + u.bestScore + '</span></div>'
+    ).join("");
+}).catch(() => {
+    document.getElementById("list").textContent = "Gagal memuat peringkat.";
+});
+</script>
+</body>
+</html>
