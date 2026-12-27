@@ -30,9 +30,25 @@ input::placeholder { color: rgba(255,255,255,.62); text-transform: none; }
 #timerBox { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px 14px; border-radius: 16px; background: #fff; color: #000; font-weight: 800; }
 #timerBox small { font-size: 10px; }
 #timerText { font-size: 22px; line-height: 1.1; }
-#board { min-height: 150px; border-radius: 18px; background: #0b6e4f; border: 3px solid #3b210d; box-shadow: inset 0 0 40px rgba(0,0,0,.35), 0 16px 36px rgba(0,0,0,.6); padding: 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; }
+#gameWrap:fullscreen { background: #052e22; overflow: hidden; padding: 12px; display: flex; flex-direction: column; }
+#gameWrap:-webkit-full-screen { background: #052e22; overflow: hidden; padding: 12px; }
+#table { position: relative; flex: 1; min-height: 430px; border-radius: 50%; background: radial-gradient(circle at 50% 42%, #159466, #0b6e4f 55%, #064e3b); border: 10px solid #5b3413; box-shadow: inset 0 0 70px rgba(0,0,0,.45), 0 20px 44px rgba(0,0,0,.65); margin: 8px 4px; }
+#board { position: absolute; inset: 18% 13%; display: flex; flex-wrap: wrap; gap: 7px; align-items: center; justify-content: center; align-content: center; }
+.dropZone { position: absolute; top: 50%; transform: translateY(-50%); width: 86px; height: 86px; border-radius: 50%; border: 3px dashed rgba(255,255,255,.75); color: #fff; font-weight: 900; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.28); z-index: 5; text-align: center; }
+#dropLeft { left: 12px; }
+#dropRight { right: 12px; }
+.dropZone.show { display: flex; }
+.dropZone.over { background: rgba(34,197,94,.55); border-color: #fff; }
+.seat { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 3px; z-index: 6; width: 96px; text-align: center; }
+.seat img { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; border: 3px solid rgba(255,255,255,.65); background: rgba(255,255,255,.18); }
+.seat.active img { border-color: #facc15; box-shadow: 0 0 0 4px rgba(250,204,21,.4); }
+.seat .sname { font-weight: 900; font-size: 13px; text-shadow: 0 2px 8px #000; max-width: 96px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seat .scards { font-size: 11px; font-weight: 800; background: rgba(0,0,0,.55); padding: 2px 8px; border-radius: 999px; }
 .domino { width: 76px; height: 40px; background: linear-gradient(150deg, #ffffff, #e5e7eb); border-radius: 9px; border: 2px solid #111827; display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; color: #111827; font-weight: 900; box-shadow: 0 6px 14px rgba(0,0,0,.4); }
-.domino div { display: flex; align-items: center; justify-content: center; font-size: 17px; }
+.domino div { position: relative; }
+.pip { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: #111827; transform: translate(-50%, -50%); }
+#hand .domino { touch-action: none; user-select: none; }
+#hand .domino.dragging { opacity: .45; }
 .domino div:first-child { border-right: 2px solid #111827; }
 .domino.double { width: 40px; height: 76px; grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
 .domino.double div:first-child { border-right: none; border-bottom: 2px solid #111827; }
@@ -82,15 +98,13 @@ input::placeholder { color: rgba(255,255,255,.62); text-transform: none; }
 <div class="card" id="gameWrap">
 <div id="playersBar"></div>
 <p id="turnText"></p>
+<div id="table">
+<div class="dropZone" id="dropLeft">KIRI</div>
 <div id="board"></div>
-<div id="hand"></div>
-<div class="actions">
-<button id="leftBtn" class="ghost">Pasang Kiri</button>
-<button id="rightBtn" class="ghost">Pasang Kanan</button>
-<button id="drawBtn">Ambil Kartu</button>
-<button id="passBtn" class="ghost">Lewat</button>
+<div class="dropZone" id="dropRight">KANAN</div>
 </div>
-<p style="margin-top:12px;color:rgba(255,255,255,.8);font-size:13px;line-height:1.55;">Tap kartu domino yang hijau, terus pilih Pasang Kiri atau Kanan. Kalau tidak ada yang cocok, ambil kartu dari tumpukan. Waktu giliran 60 detik.</p>
+<div id="hand"></div>
+<p style="margin-top:12px;color:rgba(255,255,255,.85);font-size:13px;line-height:1.55;text-align:center;">Tarik kartu domino ke lingkaran KIRI atau KANAN yang bisa dipakai, lepas di sana. Kalau tidak ada yang cocok, giliranmu dilewatkan otomatis. Waktu giliran 60 detik.</p>
 </div>
 </main>
 <script src="/socket.io/socket.io.js"></script>
@@ -173,17 +187,109 @@ function place(tile, side) {
 }
 
 function pips(n) {
-    return n === 0 ? "·" : "●".repeat(Math.min(n, 3)) + (n > 3 ? "" : "");
+    const spots = {
+        0: [],
+        1: [[50, 50]],
+        2: [[28, 28], [72, 72]],
+        3: [[25, 25], [50, 50], [75, 75]],
+        4: [[28, 28], [72, 28], [28, 72], [72, 72]],
+        5: [[25, 25], [75, 25], [50, 50], [25, 75], [75, 75]],
+        6: [[28, 22], [72, 22], [28, 50], [72, 50], [28, 78], [72, 78]]
+    };
+    return spots[n].map(([x, y]) => "<span class='pip' style='left:" + x + "%;top:" + y + "%;'></span>").join("");
 }
 
 function tileHtml(tile, index) {
     const isDouble = tile[0] === tile[1];
     const can = index !== undefined && myTurn() && playable(tile);
-    return "<div class='domino" + (isDouble ? " double" : "") + (can ? " playable" : "") + (index === selected ? " selected" : "") + "'" + (index !== undefined ? " data-index='" + index + "'" : "") + "><div>" + tile[0] + "</div><div>" + tile[1] + "</div></div>";
+    return "<div class='domino" + (isDouble ? " double" : "") + (can ? " playable" : "") + (index === selected ? " selected" : "") + "'" + (index !== undefined ? " data-index='" + index + "'" : "") + "><div>" + pips(tile[0]) + "</div><div>" + pips(tile[1]) + "</div></div>";
 }
 
 function myTurn() {
     return mode === "ai" ? turn === 0 : turn === myIndex;
+}
+
+function seatPosition(i) {
+    const spots = [[50, 92], [8, 62], [22, 10], [78, 10], [92, 62]];
+    return spots[i] || [50, 50];
+}
+
+function renderSeats() {
+    document.querySelectorAll(".seat").forEach((el) => el.remove());
+    const table = document.getElementById("table");
+    players.forEach((name, i) => {
+        const [x, y] = seatPosition(i);
+        const photo = profiles[i]?.profilePhoto || "";
+        const seat = document.createElement("div");
+        seat.className = "seat" + (turn === i && !gameOver ? " active" : "");
+        seat.style.left = x + "%";
+        seat.style.top = y + "%";
+        seat.innerHTML = "<img src='" + photo + "' alt=''><div class='sname'>" + name + "</div><div class='scards'>" + hands[i].length + " kartu</div>";
+        table.appendChild(seat);
+    });
+}
+
+function updateDropZones() {
+    const show = myTurn() && !gameOver;
+    const leftEl = document.getElementById("dropLeft");
+    const rightEl = document.getElementById("dropRight");
+    const anyLeft = hands[myIndex].some((tile) => canPlace(tile, "left"));
+    const anyRight = hands[myIndex].some((tile) => canPlace(tile, "right"));
+    leftEl.classList.toggle("show", show && anyLeft);
+    rightEl.classList.toggle("show", show && anyRight);
+}
+
+let dragTile = null;
+function startDrag(event, el) {
+    if (!myTurn() || gameOver) return;
+    event.preventDefault();
+    selected = Number(el.dataset.index);
+    const tile = hands[myIndex][selected];
+    if (!playable(tile)) return;
+    dragTile = el.cloneNode(true);
+    dragTile.style.position = "fixed";
+    dragTile.style.zIndex = "100";
+    dragTile.style.pointerEvents = "none";
+    dragTile.style.width = "76px";
+    dragTile.style.height = "40px";
+    document.body.appendChild(dragTile);
+    el.classList.add("dragging");
+    moveDrag(event);
+    const move = (e) => moveDrag(e);
+    const up = (e) => {
+        document.removeEventListener("pointermove", move);
+        document.removeEventListener("pointerup", up);
+        finishDrag(e);
+    };
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", up);
+}
+
+function moveDrag(event) {
+    if (!dragTile) return;
+    dragTile.style.left = (event.clientX - 38) + "px";
+    dragTile.style.top = (event.clientY - 20) + "px";
+    ["dropLeft", "dropRight"].forEach((id) => {
+        const zone = document.getElementById(id);
+        const rect = zone.getBoundingClientRect();
+        zone.classList.toggle("over", zone.classList.contains("show") && event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom);
+    });
+}
+
+function finishDrag(event) {
+    if (dragTile) dragTile.remove();
+    dragTile = null;
+    let placed = false;
+    ["left", "right"].forEach((side) => {
+        const zone = document.getElementById(side === "left" ? "dropLeft" : "dropRight");
+        const rect = zone.getBoundingClientRect();
+        zone.classList.remove("over");
+        if (!placed && zone.classList.contains("show") && event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom) {
+            placed = true;
+            doPlace(side);
+        }
+    });
+    if (!placed) render();
 }
 
 function renderPlayers() {
@@ -195,14 +301,13 @@ function renderPlayers() {
 
 function render(extra) {
     renderPlayers();
+    renderSeats();
     document.getElementById("board").innerHTML = board.length ? board.map((tile) => tileHtml(tile)).join("") : "<span style='font-weight:700;'>Meja kosong, pasang kartu pertama.</span>";
     document.getElementById("hand").innerHTML = hands[myIndex].map((tile, i) => tileHtml(tile, i)).join("");
     document.querySelectorAll("#hand .domino").forEach((el) => {
-        el.addEventListener("click", () => {
-            selected = Number(el.dataset.index);
-            render();
-        });
+        el.addEventListener("pointerdown", (event) => startDrag(event, el));
     });
+    updateDropZones();
     const [left, right] = ends();
     document.getElementById("turnText").textContent = gameOver ? document.getElementById("turnText").textContent :
         (extra ? extra + " " : "") + "Giliran " + players[turn] + (myTurn() ? " — giliranmu" : "") +
@@ -261,6 +366,7 @@ function nextTurn(extra) {
     startTimer();
     syncState();
     maybeAi();
+    autoPassCheck();
 }
 
 function doPlace(side) {
@@ -304,6 +410,21 @@ function doPass(reason) {
     nextTurn(reason || players[turn] + " lewat.");
 }
 
+function autoPassCheck() {
+    if (gameOver) return;
+    setTimeout(() => {
+        if (gameOver || !myTurn()) return;
+        let guard = 0;
+        while (!hands[myIndex].some(playable) && stock.length && guard++ < 20) hands[myIndex].push(stock.pop());
+        if (!hands[myIndex].some(playable)) {
+            nextTurn("Tidak ada kartu yang cocok, giliran " + players[myIndex] + " dilewatkan otomatis.");
+        } else {
+            render();
+            syncState();
+        }
+    }, 700);
+}
+
 function maybeAi() {
     if (mode !== "ai" || turn === 0 || gameOver) return;
     const aiIndex = turn;
@@ -337,7 +458,16 @@ function deal() {
     gameOver = false;
 }
 
+async function goFullscreen() {
+    try {
+        const wrap = document.getElementById("gameWrap");
+        if (wrap.requestFullscreen) await wrap.requestFullscreen();
+        if (screen.orientation && screen.orientation.lock) await screen.orientation.lock("landscape");
+    } catch (err) {}
+}
+
 function startGame(newMode, names, index) {
+    goFullscreen();
     mode = newMode;
     players = names;
     myIndex = index;
@@ -358,10 +488,6 @@ function startGame(newMode, names, index) {
     maybeAi();
 }
 
-document.getElementById("leftBtn").addEventListener("click", () => doPlace("left"));
-document.getElementById("rightBtn").addEventListener("click", () => doPlace("right"));
-document.getElementById("drawBtn").addEventListener("click", doDraw);
-document.getElementById("passBtn").addEventListener("click", () => doPass());
 
 document.getElementById("aiBtn").addEventListener("click", () => {
     const aiNames = ["Rizky", "Dimas", "Fajar", "Bima", "Arka", "Galih", "Raka", "Yoga", "Ilham", "Bagas", "Sinta", "Putri", "Dewi", "Rina", "Maya"];
