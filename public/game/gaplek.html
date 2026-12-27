@@ -109,7 +109,7 @@ input::placeholder { color: rgba(255,255,255,.62); text-transform: none; }
 <div class="dropZone" id="dropRight">KANAN</div>
 </div>
 <div id="hand"></div>
-<p style="margin-top:12px;color:rgba(255,255,255,.85);font-size:13px;line-height:1.55;text-align:center;">Tarik kartu domino ke lingkaran KIRI atau KANAN yang bisa dipakai, lepas di sana. Kalau tidak ada yang cocok, giliranmu dilewatkan otomatis. Waktu giliran 60 detik.</p>
+<p style="margin-top:12px;color:rgba(255,255,255,.85);font-size:13px;line-height:1.55;text-align:center;">Tap kartu domino, terus tap lingkaran KIRI atau KANAN. Bisa juga ditarik lepas ke lingkaran itu. Kalau tidak ada yang cocok, giliranmu dilewatkan otomatis. Waktu giliran 60 detik.</p>
 </div>
 </main>
 <script src="/socket.io/socket.io.js"></script>
@@ -297,6 +297,9 @@ function finishDrag(event) {
     if (!placed) render();
 }
 
+document.getElementById("dropLeft").addEventListener("click", () => doPlace("left"));
+document.getElementById("dropRight").addEventListener("click", () => doPlace("right"));
+
 function renderPlayers() {
     document.getElementById("playersBar").innerHTML = players.map((_, i) => {
         const photo = profiles[i]?.profilePhoto || "";
@@ -311,6 +314,10 @@ function render(extra) {
     document.getElementById("hand").innerHTML = hands[myIndex].map((tile, i) => tileHtml(tile, i)).join("");
     document.querySelectorAll("#hand .domino").forEach((el) => {
         el.addEventListener("pointerdown", (event) => startDrag(event, el));
+        el.addEventListener("click", () => {
+            selected = Number(el.dataset.index);
+            render();
+        });
     });
     updateDropZones();
     const [left, right] = ends();
