@@ -149,11 +149,7 @@ app.get("/api/me", (req, res) => {
 });
 
 app.get("/api/users", (req, res) => {
-    const users = readDb().users
-        .map(publicUser)
-        .sort((a, b) => new Date(b.lastPlayedAt) - new Date(a.lastPlayedAt))
-        .slice(0, 100);
-    res.json({ ok: true, db: true, users });
+    res.json({ ok: true, db: true, users: onlineList().slice(0, 100) });
 });
 
 app.get("/api/pringkat", (req, res) => {
@@ -219,6 +215,11 @@ io.on("connection", (socket) => {
         const name = String(username || "").trim().slice(0, 24);
         if (!name) return;
         onlineUsers.set(socket.id, name);
+        const user = findUser(name);
+        if (user) {
+            user.lastSeenAt = new Date().toISOString();
+            saveUser(user);
+        }
         broadcastOnline();
     });
     socket.on("join", (username) => {

@@ -45,9 +45,17 @@ a { color: #f8fafc; }
 <script>
 const presenceSocket = io( { transports: ["websocket", "polling"] });
 presenceSocket.on("connect", () => presenceSocket.emit("presence", localStorage.getItem("minigame_username") || ""));
+function terakhirDilihat(iso) {
+    if (!iso) return "terakhir dilihat lama";
+    const detik = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
+    if (detik < 60) return "terakhir dilihat baru saja";
+    if (detik < 3600) return "terakhir dilihat " + Math.floor(detik / 60) + " menit lalu";
+    if (detik < 86400) return "terakhir dilihat " + Math.floor(detik / 3600) + " jam lalu";
+    return "terakhir dilihat " + Math.floor(detik / 86400) + " hari lalu";
+}
 presenceSocket.on("onlineUsers", (data) => {
     document.getElementById("onlineCount").textContent = data.count;
-    document.getElementById("onlineList").innerHTML = data.users.length ? data.users.map((u) => "🟢 " + u).join("<br>") : "Belum ada yang online.";
+    document.getElementById("onlineList").innerHTML = data.users.length ? data.users.map((u) => (u.online ? "🟢 " : "⚪ ") + u.username + (u.online ? " <span style='color:#4ade80;font-size:13px;'>online</span>" : " <span style='color:rgba(248,250,252,.55);font-size:13px;'>" + terakhirDilihat(u.lastSeenAt) + "</span>")).join("<br>") : "Belum ada user.";
 });
 </script>
 </main>
