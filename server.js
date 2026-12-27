@@ -68,6 +68,10 @@ app.get("/game", (req, res) => {
     res.sendFile(path.join(__dirname, "public", "game.html"));
 });
 
+app.get("/game/ular", (req, res) => {
+    res.sendFile(path.join(__dirname, "public", "ular.html"));
+});
+
 app.get("/dashboard", (req, res) => {
     res.sendFile(path.join(__dirname, "public", "dashboard.html"));
 });
