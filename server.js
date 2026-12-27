@@ -18,7 +18,7 @@ app.use((req, res, next) => {
     if (req.method === "OPTIONS") return res.sendStatus(204);
     next();
 });
-app.use(express.json());
+app.use(express.json({ limit: "8mb" }));
 
 const dbDir = path.join(__dirname, "database");
 const dbFile = path.join(dbDir, "users.json");
@@ -74,6 +74,10 @@ app.get("/rank", (req, res) => {
     res.sendFile(path.join(__dirname, "public", "rank.html"));
 });
 
+app.get("/profile", (req, res) => {
+    res.sendFile(path.join(__dirname, "public", "profile.html"));
+});
+
 
 
 
@@ -91,13 +95,16 @@ function hashPassword(password) {
 }
 
 function publicUser(user) {
+    user = user || {};
     return {
         username: user.username,
         bestScore: user.bestScore,
         totalScore: user.totalScore,
         gamesPlayed: user.gamesPlayed,
         wins: user.wins,
-        lastPlayedAt: user.lastPlayedAt
+        lastPlayedAt: user.lastPlayedAt,
+        profilePhoto: user.profilePhoto || "",
+        background: user.background || ""
     };
 }
 
@@ -313,3 +320,21 @@ if (require.main === module) {
 }
 
 module.exports = app;
+
+
+app.post("/api/profile", (req, res) => {
+    const token = String(req.headers.authorization || "").replace("Bearer ", "");
+    if (!token) return res.status(401).json({ ok: false });
+    const db = readDb();
+    const user = db.users.find((u) => u.token === token);
+    if (!user) return res.status(401).json({ ok: false });
+    const photo = String(req.body.profilePhoto || "");
+    const background = String(req.body.background || "");
+    if (photo && !photo.startsWith("data:image/")) return res.status(400).json({ ok: false, error: "Foto tidak valid." });
+    if (background && !background.startsWith("data:image/")) return res.status(400).json({ ok: false, error: "Background tidak valid." });
+    if (photo.length > 3000000 || background.length > 3000000) return res.status(413).json({ ok: false, error: "Gambar terlalu besar, maksimal sekitar 2MB." });
+    if (photo) user.profilePhoto = photo;
+    if (background) user.background = background;
+    writeDb(db);
+    res.json({ ok: true, user: publicUser(user) });
+});

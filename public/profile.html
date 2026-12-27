@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Profile - ReyCode MiniGame</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: Arial, sans-serif; }
+body { background: radial-gradient(circle at 20% 10%, rgba(59,130,246,.35), transparent 40%), radial-gradient(circle at 85% 90%, rgba(168,85,247,.3), transparent 40%), #05070d; color: #f8fafc; min-height: 100vh; background-size: cover; background-position: center; background-attachment: fixed; }
+header { background: rgba(255,255,255,.08); backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%); border-bottom: 1px solid rgba(255,255,255,.18); padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; position: sticky; top: 0; z-index: 10; }
+header h1 { font-size: 22px; }
+nav a { color: #f8fafc; font-weight: bold; text-decoration: none; margin-left: 14px; }
+main { max-width: 560px; margin: 0 auto; padding: 18px; }
+.card { background: rgba(255,255,255,.09); backdrop-filter: blur(20px) saturate(170%); -webkit-backdrop-filter: blur(20px) saturate(170%); border: 1px solid rgba(255,255,255,.22); border-radius: 22px; padding: 20px; box-shadow: 0 18px 40px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.25); text-align: center; }
+#photoPreview { width: 130px; height: 130px; border-radius: 50%; object-fit: cover; border: 3px solid rgba(255,255,255,.4); background: rgba(255,255,255,.1); margin-bottom: 14px; }
+label { display: block; text-align: left; font-weight: bold; margin: 16px 0 8px; }
+input { width: 100%; padding: 13px; border: 1px solid rgba(255,255,255,.25); border-radius: 14px; font-size: 16px; background: rgba(255,255,255,.08); color: #f8fafc; outline: none; }
+input:disabled { opacity: .6; }
+input[type=file] { padding: 10px; }
+button { width: 100%; background: rgba(34,197,94,.85); color: #ffffff; border: 1px solid rgba(255,255,255,.3); border-radius: 14px; padding: 13px 20px; font-size: 16px; font-weight: bold; cursor: pointer; margin-top: 18px; box-shadow: 0 10px 24px rgba(34,197,94,.35), inset 0 1px 0 rgba(255,255,255,.35); }
+#msg { min-height: 22px; margin-top: 12px; font-weight: bold; }
+.lock { color: rgba(248,250,252,.6); font-size: 13px; text-align: left; margin-top: 6px; }
+</style>
+</head>
+<body>
+<header>
+<h1>ReyCode MiniGame</h1>
+<nav>
+<a href="/dashboard">Dashboard</a>
+<a href="/game">Game</a>
+<a href="/rank">Rank</a>
+<a href="/profile">Profile</a>
+</nav>
+</header>
+<main>
+<div class="card">
+<img id="photoPreview" alt="Foto profile">
+<h2 id="usernameTitle">Profile</h2>
+<label>Username</label>
+<input id="username" disabled>
+<p class="lock">🔒 Username dikunci, tidak bisa diganti.</p>
+<label>Foto Profile</label>
+<input id="photoInput" type="file" accept="image/*">
+<label>Background</label>
+<input id="bgInput" type="file" accept="image/*">
+<button id="saveBtn">Simpan Profile</button>
+<p id="msg"></p>
+</div>
+</main>
+<script>
+const token = localStorage.getItem("minigame_token");
+if (!token) location.href = "/";
+let photoData = "";
+let bgData = "";
+
+function readFile(input, done) {
+    const file = input.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => done(reader.result);
+    reader.readAsDataURL(file);
+}
+
+document.getElementById("photoInput").addEventListener("change", (e) => {
+    readFile(e.target, (data) => {
+        photoData = data;
+        document.getElementById("photoPreview").src = data;
+    });
+});
+
+document.getElementById("bgInput").addEventListener("change", (e) => {
+    readFile(e.target, (data) => {
+        bgData = data;
+        document.body.style.backgroundImage = "url(" + data + ")";
+    });
+});
+
+fetch("/api/me", { headers: { Authorization: "Bearer " + token } })
+    .then((r) => r.json())
+    .then((data) => {
+        if (!data.ok) return location.href = "/";
+        document.getElementById("username").value = data.user.username;
+        document.getElementById("usernameTitle").textContent = data.user.username;
+        if (data.user.profilePhoto) document.getElementById("photoPreview").src = data.user.profilePhoto;
+        if (data.user.background) document.body.style.backgroundImage = "url(" + data.user.background + ")";
+    });
+
+document.getElementById("saveBtn").addEventListener("click", async () => {
+    const msg = document.getElementById("msg");
+    msg.textContent = "Menyimpan...";
+    try {
+        const res = await fetch("/api/profile", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+            body: JSON.stringify({ profilePhoto: photoData, background: bgData })
+        });
+        const data = await res.json();
+        msg.textContent = data.ok ? "Profile tersimpan." : (data.error || "Gagal menyimpan.");
+    } catch (err) {
+        msg.textContent = err.message;
+    }
+});
+</script>
+</body>
+</html>
