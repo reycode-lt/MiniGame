@@ -1,7 +1,7 @@
 const express = require("express");
 const http = require("http");
 const path = require("path");
-const mongoose = require("mongoose");
+const fs = require("fs");
 const { Server } = require("socket.io");
 const crypto = require("crypto");
 
@@ -14,56 +14,37 @@ const PORT = process.env.PORT || process.env.SERVER_PORT || config.port || 3000;
 app.use(express.json());
 app.use(express.static(path.join(__dirname, "public")));
 
-let dbReady = false;
-let dbPromise = null;
-async function connectDb() {
-    if (mongoose.connection.readyState === 1) {
-        dbReady = true;
-        return true;
+const dbDir = path.join(__dirname, "database");
+const dbFile = path.join(dbDir, "users.json");
+if (!fs.existsSync(dbDir)) fs.mkdirSync(dbDir, { recursive: true });
+if (!fs.existsSync(dbFile)) fs.writeFileSync(dbFile, JSON.stringify({ users: [], scores: [] }, null, 2));
+
+function readDb() {
+    try {
+        return JSON.parse(fs.readFileSync(dbFile, "utf8"));
+    } catch {
+        return { users: [], scores: [] };
     }
-    if (!process.env.MONGODB_URI) return false;
-    if (!dbPromise) {
-        dbPromise = mongoose.connect(process.env.MONGODB_URI, { dbName: "MiniGame", serverSelectionTimeoutMS: 8000 })
-            .then(() => {
-                dbReady = true;
-                console.log("MongoDB tersambung");
-                return true;
-            })
-            .catch((err) => {
-                dbPromise = null;
-                console.error("MongoDB gagal:", err.message);
-                return false;
-            });
-    }
-    return dbPromise;
 }
-connectDb();
 
-app.use(async (req, res, next) => {
-    if (req.path.startsWith("/api/")) {
-        await connectDb();
-    }
-    next();
-});
+function writeDb(db) {
+    const tmp = dbFile + ".tmp";
+    fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
+    fs.renameSync(tmp, dbFile);
+}
 
-const userSchema = new mongoose.Schema({
-    username: { type: String, required: true, unique: true, trim: true, maxlength: 24 },
-    passwordHash: { type: String, default: "" },
-    token: { type: String, default: "" },
-    bestScore: { type: Number, default: 0 },
-    totalScore: { type: Number, default: 0 },
-    gamesPlayed: { type: Number, default: 0 },
-    wins: { type: Number, default: 0 },
-    lastPlayedAt: { type: Date, default: Date.now }
-}, { timestamps: true });
-const User = mongoose.models.User || mongoose.model("User", userSchema);
+function findUser(username) {
+    return readDb().users.find((u) => u.username === username) || null;
+}
 
-const scoreSchema = new mongoose.Schema({
-    username: { type: String, required: true, trim: true, maxlength: 24 },
-    score: { type: Number, required: true },
-    game: { type: String, default: "ular" }
-}, { timestamps: true });
-const Score = mongoose.models.Score || mongoose.model("Score", scoreSchema);
+function saveUser(user) {
+    const db = readDb();
+    const index = db.users.findIndex((u) => u.username === user.username);
+    if (index >= 0) db.users[index] = user;
+    else db.users.push(user);
+    writeDb(db);
+    return user;
+}
 
 app.get("/game", (req, res) => {
     res.sendFile(path.join(__dirname, "public", "game.html"));
@@ -108,76 +89,86 @@ function publicUser(user) {
     };
 }
 
-app.post("/api/register", async (req, res) => {
+app.post("/api/register", (req, res) => {
     const username = String(req.body.username || "").trim().slice(0, 24);
     const password = String(req.body.password || "");
     if (!username || password.length < 4) {
         return res.status(400).json({ ok: false, error: "Username dan password minimal 4 karakter." });
     }
-    if (!dbReady) return res.status(503).json({ ok: false, error: "Database belum tersambung." });
-    const existing = await User.findOne({ username });
+    const existing = findUser(username);
     if (existing && existing.passwordHash) {
         return res.status(409).json({ ok: false, error: "Username sudah dipakai." });
     }
     const token = crypto.randomBytes(24).toString("hex");
-    const user = await User.findOneAndUpdate(
-        { username },
-        { $set: { passwordHash: hashPassword(password), token } },
-        { upsert: true, new: true }
-    );
+    const user = saveUser({
+        username,
+        passwordHash: hashPassword(password),
+        token,
+        bestScore: existing?.bestScore || 0,
+        totalScore: existing?.totalScore || 0,
+        gamesPlayed: existing?.gamesPlayed || 0,
+        wins: existing?.wins || 0,
+        lastPlayedAt: new Date().toISOString(),
+        createdAt: existing?.createdAt || new Date().toISOString()
+    });
     res.json({ ok: true, token, user: publicUser(user) });
 });
 
-app.post("/api/login", async (req, res) => {
+app.post("/api/login", (req, res) => {
     const username = String(req.body.username || "").trim().slice(0, 24);
     const password = String(req.body.password || "");
-    if (!dbReady) return res.status(503).json({ ok: false, error: "Database belum tersambung." });
-    const user = await User.findOne({ username });
+    const user = findUser(username);
     if (!user || user.passwordHash !== hashPassword(password)) {
         return res.status(401).json({ ok: false, error: "Username atau password salah." });
     }
     user.token = crypto.randomBytes(24).toString("hex");
-    await user.save();
+    saveUser(user);
     res.json({ ok: true, token: user.token, user: publicUser(user) });
 });
 
-app.get("/api/me", async (req, res) => {
+app.get("/api/me", (req, res) => {
     const token = String(req.headers.authorization || "").replace("Bearer ", "");
-    if (!dbReady || !token) return res.status(401).json({ ok: false });
-    const user = await User.findOne({ token });
+    if (!token) return res.status(401).json({ ok: false });
+    const db = readDb();
+    const user = db.users.find((u) => u.token === token);
     if (!user) return res.status(401).json({ ok: false });
-    const rank = await User.countDocuments({ bestScore: { $gt: user.bestScore } }) + 1;
+    const rank = db.users.filter((u) => u.bestScore > user.bestScore).length + 1;
     res.json({ ok: true, user: publicUser(user), rank });
 });
 
-app.get("/api/users", async (req, res) => {
-    if (!dbReady) return res.json({ ok: true, db: false, users: [] });
-    const users = await User.find().select("-passwordHash -token").sort({ lastPlayedAt: -1 }).limit(100).lean();
+app.get("/api/users", (req, res) => {
+    const users = readDb().users
+        .map(publicUser)
+        .sort((a, b) => new Date(b.lastPlayedAt) - new Date(a.lastPlayedAt))
+        .slice(0, 100);
     res.json({ ok: true, db: true, users });
 });
 
-app.get("/api/pringkat", async (req, res) => {
-    if (!dbReady) return res.json({ ok: true, db: false, peringkat: [] });
-    const peringkat = await User.find().select("-passwordHash -token").sort({ bestScore: -1, totalScore: -1 }).limit(50).lean();
+app.get("/api/pringkat", (req, res) => {
+    const peringkat = readDb().users
+        .map(publicUser)
+        .sort((a, b) => b.bestScore - a.bestScore || b.totalScore - a.totalScore)
+        .slice(0, 50);
     res.json({ ok: true, db: true, peringkat });
 });
 
-app.post("/api/score", async (req, res) => {
+app.post("/api/score", (req, res) => {
     const username = String(req.body.username || "").trim().slice(0, 24);
     const score = Math.max(0, Math.floor(Number(req.body.score) || 0));
     if (!username) return res.status(400).json({ ok: false, error: "username kosong" });
-    if (!dbReady) return res.json({ ok: true, db: false });
-    await Score.create({ username, score, game: String(req.body.game || "ular") });
-    const user = await User.findOneAndUpdate(
-        { username },
-        {
-            $inc: { totalScore: score, gamesPlayed: 1 },
-            $max: { bestScore: score },
-            $set: { lastPlayedAt: new Date() }
-        },
-        { upsert: true, new: true }
-    );
-    res.json({ ok: true, db: true, user });
+    const db = readDb();
+    db.scores.push({ username, score, game: String(req.body.game || "ular"), createdAt: new Date().toISOString() });
+    let user = db.users.find((u) => u.username === username);
+    if (!user) {
+        user = { username, passwordHash: "", token: "", bestScore: 0, totalScore: 0, gamesPlayed: 0, wins: 0, lastPlayedAt: new Date().toISOString(), createdAt: new Date().toISOString() };
+        db.users.push(user);
+    }
+    user.totalScore += score;
+    user.gamesPlayed += 1;
+    user.bestScore = Math.max(user.bestScore, score);
+    user.lastPlayedAt = new Date().toISOString();
+    writeDb(db);
+    res.json({ ok: true, db: true, user: publicUser(user) });
 });
 
 const ARENA = 600;
