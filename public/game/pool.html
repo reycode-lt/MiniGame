@@ -187,7 +187,9 @@ function renderPlayers() {
     bar.innerHTML = [0, 1].map((i) => {
         const photo = profiles[i]?.profilePhoto || "";
         const group = groups[i] ? (groups[i] === "solid" ? "Solid" : "Stripe") : "Belum kebagi";
-        return "<div class='playerBox" + (turn === i && !gameOver ? " active" : "") + "'><img src='" + photo + "' alt=''><div style='min-width:0;'><div class='pname'>" + players[i] + "</div><div class='pgroup'>" + group + "</div></div></div>";
+        const mine = groups[i] ? balls.filter((b) => !b.out && groupOf(b.n) === groups[i]).map((b) => b.n) : [];
+        const ballsText = groups[i] ? (mine.length ? mine.map((n) => "●" + n).join(" ") : "●8") : "";
+        return "<div class='playerBox" + (turn === i && !gameOver ? " active" : "") + "'><img src='" + photo + "' alt=''><div style='min-width:0;'><div class='pname'>" + players[i] + "</div><div class='pgroup'>" + group + (ballsText ? " · masukin: " + ballsText : "") + "</div></div></div>";
     }).join("<div id='timerBox'><small>WAKTU</small><span id='timerText'>60</span></div>");
 }
 
@@ -423,7 +425,7 @@ function step() {
         if (b.y < 24 + R) { b.y = 24 + R; b.vy = Math.abs(b.vy); }
         if (b.y > H - 24 - R) { b.y = H - 24 - R; b.vy = -Math.abs(b.vy); }
         pockets.forEach(([px, py]) => {
-            if (!b.out && Math.hypot(b.x - px, b.y - py) < 22) {
+            if (!b.out && Math.hypot(b.x - px, b.y - py) < 30) {
                 b.out = true;
                 b.vx = 0;
                 b.vy = 0;
