@@ -12,7 +12,6 @@ const config = require("./config");
 const PORT = process.env.PORT || process.env.SERVER_PORT || config.port || 3000;
 
 app.use(express.json());
-app.use(express.static(path.join(__dirname, "public")));
 
 const dbDir = path.join(__dirname, "database");
 const dbFile = path.join(dbDir, "users.json");
@@ -46,33 +45,21 @@ function saveUser(user) {
     return user;
 }
 
-app.get("/game", (req, res) => {
-    res.sendFile(path.join(__dirname, "public", "game.html"));
+app.get("/", (req, res) => {
+    res.json({ ok: true, name: "ReyCode MiniGame API", baseUrl: config.BaseUrl });
 });
 
-app.get("/game/ular", (req, res) => {
-    res.sendFile(path.join(__dirname, "public", "ular.html"));
-});
 
-app.get("/dashboard", (req, res) => {
-    res.sendFile(path.join(__dirname, "public", "dashboard.html"));
-});
 
-app.get("/rank", (req, res) => {
-    res.sendFile(path.join(__dirname, "public", "rank.html"));
-});
 
-app.get("/users", (req, res) => {
-    res.redirect("/dashboard");
-});
 
-app.get("/pringkat", (req, res) => {
-    res.redirect("/rank");
-});
 
-app.get("/peringkat", (req, res) => {
-    res.redirect("/rank");
-});
+
+
+
+
+
+
 
 function hashPassword(password) {
     return crypto.createHash("sha256").update("reycode-minigame:" + password).digest("hex");
