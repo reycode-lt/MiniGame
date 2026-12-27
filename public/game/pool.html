@@ -156,6 +156,8 @@ let aimAngle = 0;
 let turnDeadline = 0;
 let timerInterval = null;
 let sensitivity = Number(localStorage.getItem("pool_sensitivity") || 55);
+let gasValue = 0;
+let stickThrust = 0;
 
 function rack() {
     balls = [{ n: 0, x: 200, y: 220, vx: 0, vy: 0, out: false }];
@@ -264,6 +266,31 @@ function draw() {
         ctx.fill();
     });
     const cue = balls[0];
+    if (cue && !cue.out && !gameOver && (myTurn() || stickThrust > 0)) {
+        const backX = Math.cos(aimAngle), backY = Math.sin(aimAngle);
+        const gap = 16 + gasValue * 0.85 - stickThrust;
+        const tipX = cue.x - backX * gap;
+        const tipY = cue.y - backY * gap;
+        const buttX = cue.x - backX * (gap + 260);
+        const buttY = cue.y - backY * (gap + 260);
+        ctx.beginPath();
+        ctx.moveTo(tipX, tipY);
+        ctx.lineTo(buttX, buttY);
+        ctx.strokeStyle = "#d6a35c";
+        ctx.lineWidth = 7;
+        ctx.lineCap = "round";
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(cue.x - backX * (gap + 190), cue.y - backY * (gap + 190));
+        ctx.lineTo(buttX, buttY);
+        ctx.strokeStyle = "#111827";
+        ctx.lineWidth = 8;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(tipX, tipY, 4, 0, Math.PI * 2);
+        ctx.fillStyle = "#2563eb";
+        ctx.fill();
+    }
     if (!moving && !gameOver && myTurn() && cue && !cue.out) {
         const dirX = Math.cos(aimAngle), dirY = Math.sin(aimAngle);
         let hit = null;
@@ -543,12 +570,26 @@ aimPad.addEventListener("touchstart", moveAimPad, { passive: true });
 aimPad.addEventListener("touchmove", moveAimPad, { passive: true });
 
 const powerInput = document.getElementById("power");
+powerInput.addEventListener("input", () => {
+    gasValue = Number(powerInput.value);
+    draw();
+});
 function releaseGas() {
     const value = Number(powerInput.value);
     powerInput.value = 0;
-    if (!myTurn() || moving || gameOver || value < 8) return;
+    if (!myTurn() || moving || gameOver || value < 8) {
+        gasValue = 0;
+        draw();
+        return;
+    }
     const power = 3 + value / 100 * 15;
-    shoot(aimAngle, power, false);
+    stickThrust = 16 + value * 0.85;
+    gasValue = 0;
+    draw();
+    setTimeout(() => {
+        stickThrust = 0;
+        shoot(aimAngle, power, false);
+    }, 90);
 }
 powerInput.addEventListener("pointerup", releaseGas);
 powerInput.addEventListener("touchend", releaseGas);
