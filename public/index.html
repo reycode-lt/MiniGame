@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ReyCode MiniGame</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: Arial, sans-serif; }
+body { background: #fff7e0; color: #1f2937; min-height: 100vh; }
+header { background: #facc15; border-bottom: 3px solid #111827; padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+header h1 { font-size: 22px; }
+nav a { color: #111827; font-weight: bold; text-decoration: none; margin-left: 14px; }
+main { max-width: 760px; margin: 0 auto; padding: 18px; text-align: center; }
+.card { background: #ffffff; border: 3px solid #111827; border-radius: 16px; padding: 18px; box-shadow: 5px 5px 0 #111827; }
+input { width: 100%; padding: 12px; border: 2px solid #111827; border-radius: 10px; font-size: 16px; margin: 12px 0; }
+button { background: #22c55e; color: #ffffff; border: 3px solid #111827; border-radius: 12px; padding: 12px 22px; font-size: 17px; font-weight: bold; cursor: pointer; box-shadow: 3px 3px 0 #111827; }
+canvas { width: 100%; max-width: 600px; aspect-ratio: 1; background: #111827; border: 3px solid #111827; border-radius: 14px; margin-top: 14px; touch-action: none; }
+#scoreList { text-align: left; margin-top: 14px; line-height: 1.8; font-weight: bold; }
+.controls { display: grid; grid-template-columns: repeat(3, 64px); gap: 8px; justify-content: center; margin-top: 14px; }
+.controls button { padding: 14px 0; background: #3b82f6; }
+.controls .empty { visibility: hidden; }
+</style>
+</head>
+<body>
+<header>
+<h1>ReyCode MiniGame</h1>
+<nav>
+<a href="/">Main</a>
+<a href="/users">Users</a>
+<a href="/pringkat">Peringkat</a>
+</nav>
+</header>
+<main>
+<div class="card">
+<h2>Ular Multiplayer</h2>
+<p>Makan apel merah, kumpulkan skor, jangan nabrak badan sendiri.</p>
+<input id="username" maxlength="24" placeholder="Nama pemain kamu">
+<button id="joinBtn">Masuk Arena</button>
+<canvas id="game" width="600" height="600"></canvas>
+<div id="scoreList"></div>
+<div class="controls">
+<span class="empty"></span>
+<button data-dir="up">Atas</button>
+<span class="empty"></span>
+<button data-dir="left">Kiri</button>
+<button data-dir="down">Bawah</button>
+<button data-dir="right">Kanan</button>
+</div>
+</div>
+</main>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket = io();
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const scoreList = document.getElementById("scoreList");
+let myId = null;
+let joined = false;
+let myName = "";
+let lastScore = 0;
+
+document.getElementById("joinBtn").addEventListener("click", () => {
+    myName = document.getElementById("username").value.trim() || "Pemain";
+    socket.emit("join", myName);
+});
+
+socket.on("joined", (data) => {
+    myId = data.id;
+    joined = true;
+    document.getElementById("joinBtn").textContent = "Sudah Masuk Arena";
+});
+
+const dirs = {
+    up: { x: 0, y: -1 },
+    down: { x: 0, y: 1 },
+    left: { x: -1, y: 0 },
+    right: { x: 1, y: 0 }
+};
+
+function sendDir(name) {
+    if (joined && dirs[name]) socket.emit("direction", dirs[name]);
+}
+
+document.querySelectorAll("[data-dir]").forEach((btn) => {
+    btn.addEventListener("click", () => sendDir(btn.dataset.dir));
+});
+
+document.addEventListener("keydown", (event) => {
+    const map = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", w: "up", s: "down", a: "left", d: "right" };
+    if (map[event.key]) {
+        event.preventDefault();
+        sendDir(map[event.key]);
+    }
+});
+
+let touchStart = null;
+canvas.addEventListener("touchstart", (event) => {
+    touchStart = event.touches[0];
+});
+canvas.addEventListener("touchend", (event) => {
+    if (!touchStart) return;
+    const end = event.changedTouches[0];
+    const dx = end.clientX - touchStart.clientX;
+    const dy = end.clientY - touchStart.clientY;
+    if (Math.abs(dx) > Math.abs(dy)) sendDir(dx > 0 ? "right" : "left");
+    else sendDir(dy > 0 ? "down" : "up");
+    touchStart = null;
+});
+
+socket.on("state", (state) => {
+    ctx.fillStyle = "#111827";
+    ctx.fillRect(0, 0, 600, 600);
+    ctx.fillStyle = "#ef4444";
+    ctx.beginPath();
+    ctx.arc(state.food.x + 10, state.food.y + 10, 8, 0, Math.PI * 2);
+    ctx.fill();
+    for (const player of state.players) {
+        player.body.forEach((part, index) => {
+            ctx.fillStyle = player.color;
+            ctx.fillRect(part.x + 1, part.y + 1, 18, 18);
+            if (index === 0) {
+                ctx.fillStyle = "#ffffff";
+                ctx.fillRect(part.x + 5, part.y + 5, 4, 4);
+                ctx.fillRect(part.x + 12, part.y + 5, 4, 4);
+            }
+        });
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 13px Arial";
+        ctx.fillText(player.username, player.body[0].x, player.body[0].y - 4);
+    }
+    const sorted = [...state.players].sort((a, b) => b.score - a.score);
+    scoreList.innerHTML = sorted.map((p, i) => (i + 1) + ". " + p.username + " - " + p.score).join("<br>");
+    const me = state.players.find((p) => p.id === myId);
+    if (me && me.score < lastScore && lastScore > 0) {
+        fetch("/api/score", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username: myName, score: lastScore, game: "ular" })
+        }).catch(() => {});
+    }
+    if (me) lastScore = me.score;
+});
+</script>
+</body>
+</html>
