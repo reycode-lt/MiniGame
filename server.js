@@ -14,16 +14,36 @@ app.use(express.json());
 app.use(express.static(path.join(__dirname, "public")));
 
 let dbReady = false;
-if (process.env.MONGODB_URI) {
-    mongoose.connect(process.env.MONGODB_URI, { dbName: "MiniGame" })
-        .then(() => {
-            dbReady = true;
-            console.log("MongoDB tersambung");
-        })
-        .catch((err) => console.error("MongoDB gagal:", err.message));
-} else {
-    console.log("MONGODB_URI belum diisi, jalan tanpa database");
+let dbPromise = null;
+async function connectDb() {
+    if (mongoose.connection.readyState === 1) {
+        dbReady = true;
+        return true;
+    }
+    if (!process.env.MONGODB_URI) return false;
+    if (!dbPromise) {
+        dbPromise = mongoose.connect(process.env.MONGODB_URI, { dbName: "MiniGame", serverSelectionTimeoutMS: 8000 })
+            .then(() => {
+                dbReady = true;
+                console.log("MongoDB tersambung");
+                return true;
+            })
+            .catch((err) => {
+                dbPromise = null;
+                console.error("MongoDB gagal:", err.message);
+                return false;
+            });
+    }
+    return dbPromise;
 }
+connectDb();
+
+app.use(async (req, res, next) => {
+    if (req.path.startsWith("/api/")) {
+        await connectDb();
+    }
+    next();
+});
 
 const userSchema = new mongoose.Schema({
     username: { type: String, required: true, unique: true, trim: true, maxlength: 24 },
