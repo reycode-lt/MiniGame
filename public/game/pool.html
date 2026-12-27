@@ -98,6 +98,11 @@ canvas { border: 4px solid #d4af37 !important; box-shadow: 0 0 0 6px #134e4a, 0 
 .playerBox { background: rgba(15,23,42,.85) !important; color: #fff !important; border: 2px solid #d4af37 !important; box-shadow: none !important; }
 .playerBox .pname, .playerBox .pinfo { color: #fff !important; }
 #turnText { color: #fff !important; }
+
+.ballTray { display: flex; gap: 3px; margin-top: 5px; flex-wrap: wrap; }
+.ballChip { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 900; color: #111827; border: 2px solid rgba(255,255,255,.85); box-shadow: inset -3px -3px 6px rgba(0,0,0,.35); }
+.ballChip.remaining { opacity: .28; filter: grayscale(.7); }
+.ballChip.stripe { background: linear-gradient(180deg, #fff 22%, var(--c) 22%, var(--c) 78%, #fff 78%) !important; }
 </style>
 </head>
 <body>
@@ -222,8 +227,10 @@ function renderPlayers() {
         const photo = profiles[i]?.profilePhoto || "";
         const group = groups[i] ? (groups[i] === "solid" ? "Solid" : "Stripe") : "Belum kebagi";
         const mine = groups[i] ? balls.filter((b) => !b.out && groupOf(b.n) === groups[i]).map((b) => b.n) : [];
-        const ballsText = groups[i] ? (mine.length ? mine.map((n) => "●" + n).join(" ") : "●8") : "";
-        return "<div class='playerBox" + (turn === i && !gameOver ? " active" : "") + "'><img src='" + photo + "' alt=''><div style='min-width:0;'><div class='pname'>" + players[i] + "</div><div class='pgroup'>" + group + (ballsText ? " · masukin: " + ballsText : "") + "</div></div></div>";
+        const ballsText = groups[i] ? (mine.length ? "masukin bola ini" : "masukin bola 8") : "";
+        const groupBalls = groups[i] ? balls.filter((b) => groupOf(b.n) === groups[i]) : [];
+        const tray = groupBalls.length ? "<div class='ballTray'>" + groupBalls.map((b) => "<span class='ballChip" + (b.out ? "" : " remaining") + (b.n > 8 ? " stripe" : "") + "' style='--c:" + colors[b.n - 1] + ";background:" + colors[b.n - 1] + ";'>" + b.n + "</span>").join("") + (mine.length === 0 ? "<span class='ballChip' style='background:#111827;color:#fff;'>8</span>" : "") + "</div>" : "";
+        return "<div class='playerBox" + (turn === i && !gameOver ? " active" : "") + "'><img src='" + photo + "' alt=''><div style='min-width:0;'><div class='pname'>" + players[i] + "</div><div class='pgroup'>" + group + (ballsText ? " · " + ballsText : "") + "</div>" + tray + "</div></div>";
     }).join("<div id='timerBox'><small>WAKTU</small><span id='timerText'>60</span></div>");
 }
 
