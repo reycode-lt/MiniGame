@@ -69,5 +69,23 @@ fetch("/api/pringkat").then((r) => r.json()).then((data) => {
     document.getElementById("list").textContent = "Gagal memuat peringkat.";
 });
 </script>
+
+<script>
+(function () {
+    const bgToken = localStorage.getItem("minigame_token");
+    if (!bgToken) return;
+    fetch("/api/me", { headers: { Authorization: "Bearer " + bgToken } })
+        .then((r) => r.json())
+        .then((data) => {
+            if (data.ok && data.user.background) {
+                document.body.style.backgroundImage = "url(" + data.user.background + ")";
+                document.body.style.backgroundSize = "cover";
+                document.body.style.backgroundPosition = "center";
+                document.body.style.backgroundAttachment = "fixed";
+            }
+        })
+        .catch(() => {});
+})();
+</script>
 </body>
 </html>
