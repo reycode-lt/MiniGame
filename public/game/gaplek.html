@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#000000">
+<title>Gaplek - ReyCode MiniGame</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+body { min-height: 100dvh; color: #fff; background: #000; background-size: cover; background-position: center; background-attachment: fixed; }
+.glass, .card, header, input { background: linear-gradient(150deg, rgba(255,255,255,.16), rgba(255,255,255,.05) 45%, rgba(255,255,255,.10)); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); border: 1px solid rgba(255,255,255,.26); box-shadow: inset 0 1px 0 rgba(255,255,255,.5), inset 0 -1px 0 rgba(255,255,255,.08), 0 12px 30px rgba(0,0,0,.55); }
+header { border-left: none; border-right: none; border-top: none; padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 10; }
+header h1 { font-size: 20px; letter-spacing: -.02em; }
+main { max-width: 900px; margin: 0 auto; padding: 18px 14px calc(22px + env(safe-area-inset-bottom)); }
+.card { border-radius: 22px; padding: 18px; margin-bottom: 14px; }
+.modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+button { background: #fff; color: #000; border: none; border-radius: 16px; padding: 15px 18px; font-size: 15.5px; font-weight: 750; cursor: pointer; font-family: inherit; box-shadow: 0 12px 26px rgba(0,0,0,.6); }
+button:active { transform: scale(.985); }
+button.ghost { background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.26); box-shadow: none; }
+input { width: 100%; border-radius: 16px; padding: 14px 15px; font-size: 15px; color: #fff; outline: none; font-family: inherit; text-transform: uppercase; }
+input::placeholder { color: rgba(255,255,255,.62); text-transform: none; }
+.joinrow { display: flex; gap: 10px; margin-top: 12px; }
+#status { font-weight: 700; margin-bottom: 12px; line-height: 1.55; }
+#gameWrap { display: none; }
+#playersBar { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; margin-bottom: 12px; }
+.playerBox { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px; background: linear-gradient(150deg, rgba(255,255,255,.14), rgba(255,255,255,.05)); border: 1px solid rgba(255,255,255,.22); min-width: 0; }
+.playerBox.active { border-color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,.35); }
+.playerBox img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; background: rgba(255,255,255,.15); border: 2px solid rgba(255,255,255,.4); }
+.pname { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pinfo { font-size: 12px; color: rgba(255,255,255,.75); }
+#timerBox { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px 14px; border-radius: 16px; background: #fff; color: #000; font-weight: 800; }
+#timerBox small { font-size: 10px; }
+#timerText { font-size: 22px; line-height: 1.1; }
+#board { min-height: 150px; border-radius: 18px; background: #0b6e4f; border: 3px solid #3b210d; box-shadow: inset 0 0 40px rgba(0,0,0,.35), 0 16px 36px rgba(0,0,0,.6); padding: 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; }
+.domino { width: 76px; height: 40px; background: linear-gradient(150deg, #ffffff, #e5e7eb); border-radius: 9px; border: 2px solid #111827; display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; color: #111827; font-weight: 900; box-shadow: 0 6px 14px rgba(0,0,0,.4); }
+.domino div { display: flex; align-items: center; justify-content: center; font-size: 17px; }
+.domino div:first-child { border-right: 2px solid #111827; }
+.domino.double { width: 40px; height: 76px; grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+.domino.double div:first-child { border-right: none; border-bottom: 2px solid #111827; }
+#hand { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 14px; }
+#hand .domino { cursor: pointer; }
+#hand .domino.playable { outline: 3px solid #22c55e; outline-offset: 2px; }
+#hand .domino.selected { outline: 3px solid #facc15; outline-offset: 2px; transform: translateY(-6px); }
+.actions { display: flex; gap: 10px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+#turnText { font-weight: 700; margin-bottom: 12px; line-height: 1.55; }
+.hamburger { background: linear-gradient(150deg, rgba(255,255,255,.16), rgba(255,255,255,.05)); border: 1px solid rgba(255,255,255,.26); border-radius: 14px; width: 46px; height: 46px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; cursor: pointer; padding: 0; }
+.hamburger span { display: block; width: 20px; height: 2px; background: #fff; border-radius: 2px; }
+.drawer { position: fixed; top: 0; right: 0; height: 100dvh; width: min(300px, 84vw); background: linear-gradient(160deg, rgba(255,255,255,.18), rgba(255,255,255,.06) 45%, rgba(255,255,255,.12)); -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); border-left: 1px solid rgba(255,255,255,.26); z-index: 50; transform: translateX(105%); transition: transform .28s ease; padding: 22px 18px; display: flex; flex-direction: column; gap: 10px; }
+.drawer.open { transform: translateX(0); }
+.drawer h2 { font-size: 20px; margin-bottom: 8px; }
+.drawer a, .drawer button { display: block; width: 100%; text-align: left; color: #fff; text-decoration: none; font-weight: 700; font-size: 15px; padding: 14px 16px; border-radius: 16px; background: linear-gradient(150deg, rgba(255,255,255,.14), rgba(255,255,255,.05)); border: 1px solid rgba(255,255,255,.22); box-shadow: none; }
+.overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 40; opacity: 0; pointer-events: none; transition: opacity .28s ease; }
+.overlay.open { opacity: 1; pointer-events: auto; }
+</style>
+</head>
+<body>
+<header>
+<h1>Gaplek</h1>
+<button class="hamburger" id="hamburgerBtn" aria-label="Menu"><span></span><span></span><span></span></button>
+</header>
+<div class="overlay" id="menuOverlay"></div>
+<aside class="drawer" id="menuDrawer">
+<h2>Menu</h2>
+<a href="/dashboard">Dashboard</a>
+<a href="/game">Game</a>
+<a href="/rank">Rank</a>
+<a href="/profile">Profile</a>
+<button id="logoutBtn">Keluar</button>
+</aside>
+<main>
+<div class="card" id="modeCard">
+<p id="status">Pilih mode main Gaplek.</p>
+<div class="modes">
+<button id="aiBtn">Vs AI</button>
+<button id="onlineBtn">Vs User Online</button>
+<button id="createBtn" class="ghost">Create Room</button>
+</div>
+<div class="joinrow">
+<input id="roomInput" maxlength="6" placeholder="Kode ruangan teman">
+<button id="joinBtn">Gabung</button>
+</div>
+</div>
+<div class="card" id="gameWrap">
+<div id="playersBar"></div>
+<p id="turnText"></p>
+<div id="board"></div>
+<div id="hand"></div>
+<div class="actions">
+<button id="leftBtn" class="ghost">Pasang Kiri</button>
+<button id="rightBtn" class="ghost">Pasang Kanan</button>
+<button id="drawBtn">Ambil Kartu</button>
+<button id="passBtn" class="ghost">Lewat</button>
+</div>
+<p style="margin-top:12px;color:rgba(255,255,255,.8);font-size:13px;line-height:1.55;">Tap kartu domino yang hijau, terus pilih Pasang Kiri atau Kanan. Kalau tidak ada yang cocok, ambil kartu dari tumpukan. Waktu giliran 60 detik.</p>
+</div>
+</main>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const token = localStorage.getItem("minigame_token");
+if (!token) location.href = "/";
+const myName = localStorage.getItem("minigame_username") || "Pemain";
+const socket = io({ transports: ["websocket", "polling"] });
+socket.on("connect", () => socket.emit("presence", myName));
+
+document.getElementById("hamburgerBtn").addEventListener("click", () => {
+    document.getElementById("menuDrawer").classList.add("open");
+    document.getElementById("menuOverlay").classList.add("open");
+});
+document.getElementById("menuOverlay").addEventListener("click", () => {
+    document.getElementById("menuDrawer").classList.remove("open");
+    document.getElementById("menuOverlay").classList.remove("open");
+});
+document.getElementById("logoutBtn").addEventListener("click", () => {
+    localStorage.removeItem("minigame_token");
+    localStorage.removeItem("minigame_username");
+    location.href = "/";
+});
+
+let mode = "";
+let players = [myName, "AI"];
+let profiles = [{}, {}];
+let myIndex = 0;
+let hands = [[], []];
+let stock = [];
+let board = [];
+let turn = 0;
+let selected = -1;
+let gameOver = false;
+let timerInterval = null;
+let turnDeadline = 0;
+
+function allDominoes() {
+    const list = [];
+    for (let a = 0; a <= 6; a++) for (let b = a; b <= 6; b++) list.push([a, b]);
+    return list;
+}
+
+function shuffle(list) {
+    for (let i = list.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [list[i], list[j]] = [list[j], list[i]];
+    }
+    return list;
+}
+
+function ends() {
+    if (!board.length) return [null, null];
+    return [board[0][0], board[board.length - 1][1]];
+}
+
+function playable(tile) {
+    if (!board.length) return true;
+    const [left, right] = ends();
+    return tile.includes(left) || tile.includes(right);
+}
+
+function canPlace(tile, side) {
+    if (!board.length) return true;
+    const [left, right] = ends();
+    return tile.includes(side === "left" ? left : right);
+}
+
+function place(tile, side) {
+    if (!board.length) {
+        board.push(tile);
+        return;
+    }
+    const [left, right] = ends();
+    if (side === "left") {
+        board.unshift(tile[1] === left ? tile : [tile[1], tile[0]]);
+    } else {
+        board.push(tile[0] === right ? tile : [tile[1], tile[0]]);
+    }
+}
+
+function pips(n) {
+    return n === 0 ? "·" : "●".repeat(Math.min(n, 3)) + (n > 3 ? "" : "");
+}
+
+function tileHtml(tile, index) {
+    const isDouble = tile[0] === tile[1];
+    const can = index !== undefined && myTurn() && playable(tile);
+    return "<div class='domino" + (isDouble ? " double" : "") + (can ? " playable" : "") + (index === selected ? " selected" : "") + "'" + (index !== undefined ? " data-index='" + index + "'" : "") + "><div>" + tile[0] + "</div><div>" + tile[1] + "</div></div>";
+}
+
+function myTurn() {
+    return mode === "ai" ? turn === 0 : turn === myIndex;
+}
+
+function renderPlayers() {
+    document.getElementById("playersBar").innerHTML = [0, 1].map((i) => {
+        const photo = profiles[i]?.profilePhoto || "";
+        return "<div class='playerBox" + (turn === i && !gameOver ? " active" : "") + "'><img src='" + photo + "' alt=''><div style='min-width:0;'><div class='pname'>" + players[i] + "</div><div class='pinfo'>" + hands[i].length + " kartu</div></div></div>";
+    }).join("<div id='timerBox'><small>WAKTU</small><span id='timerText'>60</span></div>");
+}
+
+function render(extra) {
+    renderPlayers();
+    document.getElementById("board").innerHTML = board.length ? board.map((tile) => tileHtml(tile)).join("") : "<span style='font-weight:700;'>Meja kosong, pasang kartu pertama.</span>";
+    document.getElementById("hand").innerHTML = hands[myIndex].map((tile, i) => tileHtml(tile, i)).join("");
+    document.querySelectorAll("#hand .domino").forEach((el) => {
+        el.addEventListener("click", () => {
+            selected = Number(el.dataset.index);
+            render();
+        });
+    });
+    const [left, right] = ends();
+    document.getElementById("turnText").textContent = gameOver ? document.getElementById("turnText").textContent :
+        (extra ? extra + " " : "") + "Giliran " + players[turn] + (myTurn() ? " — giliranmu" : "") +
+        (board.length ? ". Ujung kiri " + left + ", kanan " + right + ". Tumpukan " + stock.length + " kartu." : ". Tumpukan " + stock.length + " kartu.");
+}
+
+function startTimer() {
+    clearInterval(timerInterval);
+    turnDeadline = Date.now() + 60000;
+    timerInterval = setInterval(() => {
+        const left = Math.max(0, Math.ceil((turnDeadline - Date.now()) / 1000));
+        const el = document.getElementById("timerText");
+        if (el) el.textContent = left;
+        if (left <= 0 && !gameOver) {
+            clearInterval(timerInterval);
+            if (myTurn()) doPass("Waktu habis.");
+        }
+    }, 250);
+}
+
+function syncState() {
+    if (mode === "online") socket.emit("gapleState", { hands, stock, board, turn, gameOver });
+}
+
+function checkEnd() {
+    if (hands[0].length === 0 || hands[1].length === 0) {
+        gameOver = true;
+        clearInterval(timerInterval);
+        const winner = hands[0].length === 0 ? 0 : 1;
+        document.getElementById("turnText").textContent = "Gaplek! Pemenang: " + players[winner] + " 🎉";
+        render();
+        document.getElementById("turnText").textContent = "Gaplek! Pemenang: " + players[winner] + " 🎉";
+        syncState();
+        return true;
+    }
+    const stuck = !hands[0].some(playable) && !hands[1].some(playable) && stock.length === 0;
+    if (stuck) {
+        gameOver = true;
+        clearInterval(timerInterval);
+        const sum = (hand) => hand.reduce((total, tile) => total + tile[0] + tile[1], 0);
+        const winner = sum(hands[0]) === sum(hands[1]) ? -1 : (sum(hands[0]) < sum(hands[1]) ? 0 : 1);
+        render();
+        document.getElementById("turnText").textContent = winner < 0 ? "Seri, sama-sama buntu." : "Buntu. Pemenang poin terkecil: " + players[winner] + " 🎉";
+        syncState();
+        return true;
+    }
+    return false;
+}
+
+function nextTurn(extra) {
+    selected = -1;
+    if (checkEnd()) return;
+    turn = 1 - turn;
+    render(extra);
+    startTimer();
+    syncState();
+    maybeAi();
+}
+
+function doPlace(side) {
+    if (!myTurn() || gameOver || selected < 0) return;
+    const tile = hands[myIndex][selected];
+    if (!tile || !canPlace(tile, side)) {
+        render("Kartu itu tidak cocok di sisi itu.");
+        return;
+    }
+    hands[myIndex].splice(selected, 1);
+    place(tile, side);
+    nextTurn();
+}
+
+function doDraw() {
+    if (!myTurn() || gameOver) return;
+    if (hands[myIndex].some(playable)) {
+        render("Masih ada kartu yang bisa dipasang.");
+        return;
+    }
+    if (!stock.length) {
+        render("Tumpukan habis, tap Lewat.");
+        return;
+    }
+    hands[myIndex].push(stock.pop());
+    selected = -1;
+    render("Ambil kartu.");
+    syncState();
+}
+
+function doPass(reason) {
+    if (!myTurn() || gameOver) return;
+    if (hands[myIndex].some(playable)) {
+        render("Masih ada kartu yang bisa dipasang.");
+        return;
+    }
+    if (stock.length) {
+        render("Ambil kartu dulu dari tumpukan.");
+        return;
+    }
+    nextTurn(reason || players[turn] + " lewat.");
+}
+
+function maybeAi() {
+    if (mode !== "ai" || turn !== 1 || gameOver) return;
+    setTimeout(() => {
+        let guard = 0;
+        while (!hands[1].some(playable) && stock.length && guard++ < 20) hands[1].push(stock.pop());
+        const options = hands[1].map((tile, i) => ({ tile, i })).filter(({ tile }) => playable(tile));
+        if (!options.length) {
+            nextTurn(players[1] + " lewat.");
+            return;
+        }
+        options.sort((a, b) => (b.tile[0] + b.tile[1]) - (a.tile[0] + a.tile[1]));
+        const choice = options[0];
+        const [left, right] = ends();
+        const side = !board.length ? "right" : (choice.tile.includes(left) && !choice.tile.includes(right) ? "left" : "right");
+        hands[1].splice(choice.i, 1);
+        place(choice.tile, side);
+        nextTurn();
+    }, 900);
+}
+
+function deal() {
+    const deck = shuffle(allDominoes());
+    hands = [deck.slice(0, 7), deck.slice(7, 14)];
+    stock = deck.slice(14);
+    board = [];
+    turn = 0;
+    selected = -1;
+    gameOver = false;
+}
+
+function startGame(newMode, names, index) {
+    mode = newMode;
+    players = names;
+    myIndex = index;
+    profiles = [{}, {}];
+    if (mode === "ai" || myIndex === 0) deal();
+    document.getElementById("modeCard").style.display = "none";
+    document.getElementById("gameWrap").style.display = "block";
+    fetch("/api/me", { headers: { Authorization: "Bearer " + token } })
+        .then((r) => r.json())
+        .then((data) => {
+            if (data.ok) profiles[myIndex] = data.user;
+            render();
+        })
+        .catch(() => {});
+    render();
+    startTimer();
+    syncState();
+    maybeAi();
+}
+
+document.getElementById("leftBtn").addEventListener("click", () => doPlace("left"));
+document.getElementById("rightBtn").addEventListener("click", () => doPlace("right"));
+document.getElementById("drawBtn").addEventListener("click", doDraw);
+document.getElementById("passBtn").addEventListener("click", () => doPass());
+
+document.getElementById("aiBtn").addEventListener("click", () => {
+    const aiNames = ["Rizky", "Dimas", "Fajar", "Bima", "Arka", "Galih", "Raka", "Yoga", "Ilham", "Bagas", "Sinta", "Putri", "Dewi", "Rina", "Maya"];
+    const aiName = aiNames[Math.floor(Math.random() * aiNames.length)];
+    startGame("ai", [myName, aiName], 0);
+    profiles[1] = { profilePhoto: "https://api.dicebear.com/9.x/adventurer/svg?seed=" + encodeURIComponent(aiName) };
+    render();
+});
+document.getElementById("onlineBtn").addEventListener("click", () => {
+    document.getElementById("status").textContent = "Mencari user online lain...";
+    socket.emit("gapleQueue", myName);
+});
+document.getElementById("createBtn").addEventListener("click", () => {
+    document.getElementById("status").textContent = "Membuat ruangan...";
+    socket.emit("gapleCreate", myName);
+});
+document.getElementById("joinBtn").addEventListener("click", () => {
+    const code = document.getElementById("roomInput").value.trim().toUpperCase();
+    if (!code) return;
+    document.getElementById("status").textContent = "Gabung ruangan " + code + "...";
+    socket.emit("gapleJoin", { code, username: myName });
+});
+
+socket.on("gapleWaiting", () => {
+    document.getElementById("status").textContent = "Menunggu user online lain masuk. Biarkan halaman ini terbuka yaa.";
+});
+socket.on("gapleRoom", (data) => {
+    const link = "https://minigame.reycode.loc.cc/join/gaplek/" + data.code;
+    document.getElementById("status").innerHTML = "Room dibuat. Kode: <b style='font-size:22px;letter-spacing:2px;'>" + data.code + "</b><br>Link undang teman:<br><b style='word-break:break-all;'>" + link + "</b><br><button id='copyLinkBtn' style='margin-top:10px;padding:10px 16px;'>Salin Link</button><br><span style='display:inline-block;margin-top:10px;'>Menunggu teman gabung...</span>";
+    document.getElementById("copyLinkBtn").addEventListener("click", () => {
+        navigator.clipboard.writeText(link).then(() => {
+            document.getElementById("copyLinkBtn").textContent = "Link Tersalin";
+        }).catch(() => {});
+    });
+});
+socket.on("gapleError", (msg) => {
+    document.getElementById("status").textContent = msg;
+});
+socket.on("gapleStart", (data) => startGame("online", data.players, data.you));
+socket.on("gapleState", (state) => {
+    hands = state.hands;
+    stock = state.stock;
+    board = state.board;
+    turn = state.turn;
+    gameOver = state.gameOver;
+    selected = -1;
+    render();
+    if (!gameOver) startTimer();
+});
+socket.on("gapleLeft", () => {
+    gameOver = true;
+    clearInterval(timerInterval);
+    document.getElementById("turnText").textContent = "Lawan keluar dari permainan.";
+});
+
+(function () {
+    const joinMatch = location.pathname.match(/^\/join\/gaplek\/([A-Za-z0-9]+)$/);
+    if (joinMatch) {
+        const code = joinMatch[1].toUpperCase();
+        document.getElementById("roomInput").value = code;
+        document.getElementById("status").textContent = "Gabung room " + code + "...";
+        const tryJoin = () => socket.emit("gapleJoin", { code, username: myName });
+        if (socket.connected) tryJoin();
+        else socket.on("connect", tryJoin);
+    }
+    fetch("/api/me", { headers: { Authorization: "Bearer " + token } })
+        .then((r) => r.json())
+        .then((data) => {
+            if (data.ok && data.user.background) document.body.style.backgroundImage = "url(" + data.user.background + ")";
+        })
+        .catch(() => {});
+})();
+</script>
+</body>
+</html>
