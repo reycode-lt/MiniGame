@@ -34,8 +34,7 @@ canvas { width: 100%; max-width: 600px; aspect-ratio: 1; background: #111827; bo
 <div class="card">
 <h2>Ular Multiplayer</h2>
 <p>Makan apel merah, kumpulkan skor, jangan nabrak badan sendiri.</p>
-<input id="username" maxlength="24" placeholder="Nama pemain kamu" readonly>
-<button id="joinBtn">Masuk Arena</button>
+<p id="playerName" style="font-weight:bold;margin:10px 0;"></p>
 <canvas id="game" width="600" height="600"></canvas>
 <div id="scoreList"></div>
 <div class="controls">
@@ -53,7 +52,7 @@ canvas { width: 100%; max-width: 600px; aspect-ratio: 1; background: #111827; bo
 const socket = io();
 const savedName = localStorage.getItem("minigame_username");
 if (!localStorage.getItem("minigame_token")) location.href = "/";
-if (savedName) document.getElementById("username").value = savedName;
+
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 const scoreList = document.getElementById("scoreList");
@@ -62,15 +61,15 @@ let joined = false;
 let myName = "";
 let lastScore = 0;
 
-document.getElementById("joinBtn").addEventListener("click", () => {
-    myName = localStorage.getItem("minigame_username") || document.getElementById("username").value.trim() || "Pemain";
+myName = savedName || "Pemain";
+document.getElementById("playerName").textContent = "Main sebagai " + myName;
+socket.on("connect", () => {
     socket.emit("join", myName);
 });
 
 socket.on("joined", (data) => {
     myId = data.id;
     joined = true;
-    document.getElementById("joinBtn").textContent = "Sudah Masuk Arena";
 });
 
 const dirs = {
