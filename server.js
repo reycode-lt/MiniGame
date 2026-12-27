@@ -147,13 +147,13 @@ app.get("/api/me", async (req, res) => {
 
 app.get("/api/users", async (req, res) => {
     if (!dbReady) return res.json({ ok: true, db: false, users: [] });
-    const users = await User.find().sort({ lastPlayedAt: -1 }).limit(100).lean();
+    const users = await User.find().select("-passwordHash -token").sort({ lastPlayedAt: -1 }).limit(100).lean();
     res.json({ ok: true, db: true, users });
 });
 
 app.get("/api/pringkat", async (req, res) => {
     if (!dbReady) return res.json({ ok: true, db: false, peringkat: [] });
-    const peringkat = await User.find().sort({ bestScore: -1, totalScore: -1 }).limit(50).lean();
+    const peringkat = await User.find().select("-passwordHash -token").sort({ bestScore: -1, totalScore: -1 }).limit(50).lean();
     res.json({ ok: true, db: true, peringkat });
 });
 
