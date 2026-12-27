@@ -90,7 +90,7 @@ input[type=range] { accent-color: #fff; padding: 0; }
 <button id="shootBtn">Tembak</button>
 </div>
 </div>
-<p style="margin-top:12px;color:rgba(255,255,255,.8);font-size:13px;line-height:1.55;">Kiri buat atur gerak stik, kanan atur gas tembak. Waktu giliran 60 detik, kalau habis pindah ke pemain lain.</p>
+<p style="margin-top:12px;color:rgba(255,255,255,.8);font-size:13px;line-height:1.55;">Bola yang kebidik lingkarannya merah, garis merah arah bola itu jalan, garis kuning arah bola putih mantul. Kiri gerak stik, kanan gas tembak, waktu 60 detik.</p>
 </div>
 </main>
 <script src="/socket.io/socket.io.js"></script>
@@ -232,14 +232,71 @@ function draw() {
     });
     const cue = balls[0];
     if (!moving && !gameOver && myTurn() && cue && !cue.out) {
+        const dirX = Math.cos(aimAngle), dirY = Math.sin(aimAngle);
+        let hit = null;
+        balls.forEach((b) => {
+            if (b.out || b.n === 0) return;
+            const relX = b.x - cue.x, relY = b.y - cue.y;
+            const along = relX * dirX + relY * dirY;
+            if (along <= 0) return;
+            const perp = Math.abs(relX * dirY - relY * dirX);
+            if (perp < R * 2) {
+                const dist = along - Math.sqrt(Math.max(0, R * R * 4 - perp * perp));
+                if (!hit || dist < hit.dist) hit = { b, dist };
+            }
+        });
+        let endX = cue.x + dirX * 900, endY = cue.y + dirY * 900;
+        if (hit) {
+            endX = cue.x + dirX * hit.dist;
+            endY = cue.y + dirY * hit.dist;
+        }
+        const railX = Math.max(24 + R, Math.min(W - 24 - R, endX));
+        const railY = Math.max(24 + R, Math.min(H - 24 - R, endY));
         ctx.beginPath();
         ctx.moveTo(cue.x, cue.y);
-        ctx.lineTo(aim.x, aim.y);
-        ctx.strokeStyle = "rgba(255,255,255,.75)";
-        ctx.setLineDash([8, 8]);
-        ctx.lineWidth = 2;
+        ctx.lineTo(hit ? endX : railX, hit ? endY : railY);
+        ctx.strokeStyle = "rgba(255,255,255,.9)";
+        ctx.setLineDash([8, 7]);
+        ctx.lineWidth = 2.5;
         ctx.stroke();
         ctx.setLineDash([]);
+        if (hit) {
+            ctx.beginPath();
+            ctx.arc(endX, endY, R, 0, Math.PI * 2);
+            ctx.strokeStyle = "rgba(255,255,255,.85)";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(hit.b.x, hit.b.y, R + 6, 0, Math.PI * 2);
+            ctx.strokeStyle = "#ef4444";
+            ctx.lineWidth = 3.5;
+            ctx.stroke();
+            let objX = hit.b.x - endX, objY = hit.b.y - endY;
+            const objLen = Math.hypot(objX, objY) || 1;
+            objX /= objLen; objY /= objLen;
+            ctx.beginPath();
+            ctx.moveTo(hit.b.x, hit.b.y);
+            ctx.lineTo(hit.b.x + objX * 150, hit.b.y + objY * 150);
+            ctx.strokeStyle = "#ef4444";
+            ctx.setLineDash([6, 6]);
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+            ctx.setLineDash([]);
+            let cueX = dirX - objX * (dirX * objX + dirY * objY);
+            let cueY = dirY - objY * (dirX * objX + dirY * objY);
+            const cueLen = Math.hypot(cueX, cueY);
+            if (cueLen > 0.08) {
+                cueX /= cueLen; cueY /= cueLen;
+                ctx.beginPath();
+                ctx.moveTo(endX, endY);
+                ctx.lineTo(endX + cueX * 90, endY + cueY * 90);
+                ctx.strokeStyle = "rgba(250,204,21,.95)";
+                ctx.setLineDash([5, 6]);
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+        }
     }
     balls.forEach((b) => {
         if (b.out) return;
