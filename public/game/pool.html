@@ -626,7 +626,13 @@ document.getElementById("settingsBtn").addEventListener("click", () => {
     panel.style.display = panel.style.display === "none" ? "block" : "none";
 });
 
-document.getElementById("aiBtn").addEventListener("click", () => startGame("ai", [myName, "AI"], 0));
+document.getElementById("aiBtn").addEventListener("click", () => {
+    const aiNames = ["Rizky", "Dimas", "Fajar", "Bima", "Arka", "Galih", "Raka", "Yoga", "Ilham", "Bagas", "Sinta", "Putri", "Dewi", "Rina", "Maya"];
+    const aiName = aiNames[Math.floor(Math.random() * aiNames.length)];
+    startGame("ai", [myName, aiName], 0);
+    profiles[1] = { profilePhoto: "https://api.dicebear.com/9.x/adventurer/svg?seed=" + encodeURIComponent(aiName) };
+    renderPlayers();
+});
 document.getElementById("onlineBtn").addEventListener("click", () => {
     document.getElementById("status").textContent = "Mencari user online lain...";
     socket.emit("poolQueue", myName);
