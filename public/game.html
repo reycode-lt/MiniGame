@@ -64,6 +64,20 @@ h2 { margin-bottom: 6px; }
 <a class="play disabled" href="#">Segera Hadir</a>
 </div>
 </div>
+
+<div class="card" style="margin-bottom:16px;">
+<h3>User Online (<span id="onlineCount">0</span>)</h3>
+<div id="onlineList" style="margin-top:10px;line-height:1.9;font-weight:bold;">Memuat...</div>
+</div>
+<script src="https://okeconnect.reycode.loc.cc/socket.io/socket.io.js"></script>
+<script>
+const presenceSocket = io("https://okeconnect.reycode.loc.cc", { transports: ["websocket", "polling"] });
+presenceSocket.on("connect", () => presenceSocket.emit("presence", localStorage.getItem("minigame_username") || ""));
+presenceSocket.on("onlineUsers", (data) => {
+    document.getElementById("onlineCount").textContent = data.count;
+    document.getElementById("onlineList").innerHTML = data.users.length ? data.users.map((u) => "🟢 " + u).join("<br>") : "Belum ada yang online.";
+});
+</script>
 </main>
 <script>
 if (!localStorage.getItem("minigame_token")) location.href = "/";

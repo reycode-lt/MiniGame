@@ -197,6 +197,12 @@ function spawnPlayer(id, username) {
 }
 
 io.on("connection", (socket) => {
+    socket.on("presence", (username) => {
+        const name = String(username || "").trim().slice(0, 24);
+        if (!name) return;
+        onlineUsers.set(socket.id, name);
+        broadcastOnline();
+    });
     socket.on("join", (username) => {
         const name = String(username || "Pemain").trim().slice(0, 24) || "Pemain";
         players.set(socket.id, spawnPlayer(socket.id, name));
