@@ -179,6 +179,22 @@ app.post("/api/score", (req, res) => {
     res.json({ ok: true, db: true, user: publicUser(user) });
 });
 
+const onlineUsers = new Map();
+
+function onlineList() {
+    const online = new Set(onlineUsers.values());
+    return readDb().users.map((u) => ({
+        username: u.username,
+        online: online.has(u.username),
+        lastSeenAt: u.lastSeenAt || u.lastPlayedAt || u.createdAt || null
+    })).sort((a, b) => Number(b.online) - Number(a.online) || new Date(b.lastSeenAt || 0) - new Date(a.lastSeenAt || 0));
+}
+
+function broadcastOnline() {
+    const users = onlineList();
+    io.emit("onlineUsers", { count: users.filter((u) => u.online).length, users });
+}
+
 const ARENA = 600;
 const CELL = 20;
 const players = new Map();
@@ -240,6 +256,16 @@ io.on("connection", (socket) => {
 
     socket.on("disconnect", () => {
         players.delete(socket.id);
+        const goneName = onlineUsers.get(socket.id);
+        onlineUsers.delete(socket.id);
+        if (goneName && ![...onlineUsers.values()].includes(goneName)) {
+            const user = findUser(goneName);
+            if (user) {
+                user.lastSeenAt = new Date().toISOString();
+                saveUser(user);
+            }
+        }
+        broadcastOnline();
     });
 });
 
