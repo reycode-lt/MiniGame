@@ -52,8 +52,26 @@ function saveUser(user) {
     return user;
 }
 
+app.use(express.static(path.join(__dirname, "public")));
+
 app.get("/", (req, res) => {
-    res.json({ ok: true, name: "ReyCode MiniGame API", baseUrl: config.BaseUrl });
+    res.sendFile(path.join(__dirname, "public", "index.html"));
+});
+
+app.get("/game", (req, res) => {
+    res.sendFile(path.join(__dirname, "public", "game.html"));
+});
+
+app.get("/game/ular", (req, res) => {
+    res.sendFile(path.join(__dirname, "public", "game", "ular.html"));
+});
+
+app.get("/dashboard", (req, res) => {
+    res.sendFile(path.join(__dirname, "public", "dashboard.html"));
+});
+
+app.get("/rank", (req, res) => {
+    res.sendFile(path.join(__dirname, "public", "rank.html"));
 });
 
 

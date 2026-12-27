@@ -75,7 +75,7 @@ submitBtn.addEventListener("click", async () => {
     errorBox.textContent = "";
     submitBtn.disabled = true;
     try {
-        const res = await fetch("https://okeconnect.reycode.loc.cc/api/" + mode, {
+        const res = await fetch("/api/" + mode, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ username, password })

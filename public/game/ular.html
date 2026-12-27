@@ -51,9 +51,9 @@ canvas { width: 100%; max-width: 600px; aspect-ratio: 1; background: rgba(5,7,13
 </div>
 </div>
 </main>
-<script src="https://okeconnect.reycode.loc.cc/socket.io/socket.io.js"></script>
+<script src="/socket.io/socket.io.js"></script>
 <script>
-const socket = io("https://okeconnect.reycode.loc.cc", { transports: ["websocket", "polling"] });
+const socket = io( { transports: ["websocket", "polling"] });
 const savedName = localStorage.getItem("minigame_username");
 if (!localStorage.getItem("minigame_token")) location.href = "/";
 
@@ -138,7 +138,7 @@ socket.on("state", (state) => {
     scoreList.innerHTML = sorted.map((p, i) => (i + 1) + ". " + p.username + " - " + p.score).join("<br>");
     const me = state.players.find((p) => p.id === myId);
     if (me && me.score < lastScore && lastScore > 0) {
-        fetch("https://okeconnect.reycode.loc.cc/api/score", {
+        fetch("/api/score", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ username: myName, score: lastScore, game: "ular" })
