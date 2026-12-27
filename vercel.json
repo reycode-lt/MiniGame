@@ -1,4 +1,8 @@
 {
+  "framework": null,
+  "installCommand": "echo frontend statis",
+  "buildCommand": null,
+  "outputDirectory": "public",
   "cleanUrls": true,
   "rewrites": [
     { "source": "/game/ular", "destination": "/ular.html" },
