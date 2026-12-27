@@ -324,7 +324,7 @@ function render(extra) {
     const [left, right] = ends();
     document.getElementById("turnText").textContent = gameOver ? document.getElementById("turnText").textContent :
         (extra ? extra + " " : "") + "Giliran " + players[turn] + (myTurn() ? " — giliranmu" : "") +
-        (board.length ? ". Ujung kiri " + left + ", kanan " + right + ". Tumpukan " + stock.length + " kartu." : ". Tumpukan " + stock.length + " kartu.");
+        (board.length ? ". Ujung kiri " + left + ", kanan " + right + "." : ".");
 }
 
 function startTimer() {
@@ -356,7 +356,7 @@ function checkEnd() {
         syncState();
         return true;
     }
-    const stuck = hands.every((hand) => !hand.some(playable)) && stock.length === 0;
+    const stuck = hands.every((hand) => !hand.some(playable));
     if (stuck) {
         gameOver = true;
         clearInterval(timerInterval);
@@ -446,8 +446,6 @@ function autoPassCheck() {
     if (gameOver) return;
     setTimeout(() => {
         if (gameOver || !myTurn()) return;
-        let guard = 0;
-        while (!hands[myIndex].some(playable) && stock.length && guard++ < 20) hands[myIndex].push(stock.pop());
         if (!hands[myIndex].some(playable)) {
             nextTurn("Tidak ada kartu yang cocok, giliran " + players[myIndex] + " dilewatkan otomatis.");
         } else {
@@ -462,8 +460,7 @@ function maybeAi() {
     const aiIndex = turn;
     setTimeout(() => {
         if (turn !== aiIndex || gameOver) return;
-        let guard = 0;
-        while (!hands[aiIndex].some(playable) && stock.length && guard++ < 20) hands[aiIndex].push(stock.pop());
+
         const options = hands[aiIndex].map((tile, i) => ({ tile, i })).filter(({ tile }) => playable(tile));
         if (!options.length) {
             nextTurn(players[aiIndex] + " lewat.");
