@@ -47,9 +47,9 @@ canvas { width: 100%; max-width: 600px; aspect-ratio: 1; background: #111827; bo
 </div>
 </div>
 </main>
-<script src="/socket.io/socket.io.js"></script>
+<script src="https://okeconnect.reycode.loc.cc/socket.io/socket.io.js"></script>
 <script>
-const socket = io();
+const socket = io("https://okeconnect.reycode.loc.cc", { transports: ["websocket", "polling"] });
 const savedName = localStorage.getItem("minigame_username");
 if (!localStorage.getItem("minigame_token")) location.href = "/";
 
