@@ -376,18 +376,17 @@ io.on("connection", (socket) => {
 
     socket.on("gapleQueue", (username) => {
         const name = String(username || "Pemain").trim().slice(0, 24) || "Pemain";
-        const waiting = gapleQueue.find((p) => p.id !== socket.id);
-        if (!waiting) {
-            if (!gapleQueue.some((p) => p.id === socket.id)) gapleQueue.push({ id: socket.id, username: name });
-            socket.emit("gapleWaiting");
-            return;
-        }
-        gapleQueue.splice(gapleQueue.indexOf(waiting), 1);
-        const room = { code: poolRoomCode(), players: [waiting, { id: socket.id, username: name }] };
+        if (!gapleQueue.some((p) => p.id === socket.id)) gapleQueue.push({ id: socket.id, username: name });
+        socket.emit("gapleWaiting", { count: gapleQueue.length });
+        gapleQueue.forEach((p) => io.to(p.id).emit("gapleWaiting", { count: gapleQueue.length }));
+        if (gapleQueue.length < 5) return;
+        const players = gapleQueue.splice(0, 5);
+        const room = { code: poolRoomCode(), players };
         gapleRooms.set(room.code, room);
-        socket.data.gapleRoom = room.code;
-        const other = io.sockets.sockets.get(waiting.id);
-        if (other) other.data.gapleRoom = room.code;
+        players.forEach((player) => {
+            const member = io.sockets.sockets.get(player.id);
+            if (member) member.data.gapleRoom = room.code;
+        });
         gapleStart(room);
     });
 
@@ -404,10 +403,17 @@ io.on("connection", (socket) => {
         const name = String(data?.username || "Pemain").trim().slice(0, 24) || "Pemain";
         const room = gapleRooms.get(code);
         if (!room) return socket.emit("gapleError", "Kode ruangan tidak ditemukan.");
-        if (room.players.length >= 2) return socket.emit("gapleError", "Ruangan sudah penuh.");
-        if (room.players[0].id === socket.id) return socket.emit("gapleError", "Itu ruangan kamu sendiri.");
+        if (room.players.length >= 5) return socket.emit("gapleError", "Ruangan sudah penuh 5 pemain.");
+        if (room.players.some((p) => p.id === socket.id)) return socket.emit("gapleError", "Kamu sudah di ruangan ini.");
         room.players.push({ id: socket.id, username: name });
         socket.data.gapleRoom = room.code;
+        room.players.forEach((player) => io.to(player.id).emit("gapleRoomPlayers", { code: room.code, players: room.players.map((p) => p.username) }));
+        if (room.players.length >= 5) gapleStart(room);
+    });
+
+    socket.on("gapleBegin", () => {
+        const room = gapleRooms.get(socket.data.gapleRoom);
+        if (!room || room.players[0].id !== socket.id || room.players.length < 2) return;
         gapleStart(room);
     });
 

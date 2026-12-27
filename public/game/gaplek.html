@@ -21,7 +21,7 @@ input::placeholder { color: rgba(255,255,255,.62); text-transform: none; }
 .joinrow { display: flex; gap: 10px; margin-top: 12px; }
 #status { font-weight: 700; margin-bottom: 12px; line-height: 1.55; }
 #gameWrap { display: none; }
-#playersBar { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; margin-bottom: 12px; }
+#playersBar { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 12px; }
 .playerBox { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px; background: linear-gradient(150deg, rgba(255,255,255,.14), rgba(255,255,255,.05)); border: 1px solid rgba(255,255,255,.22); min-width: 0; }
 .playerBox.active { border-color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,.35); }
 .playerBox img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; background: rgba(255,255,255,.15); border: 2px solid rgba(255,255,255,.4); }
@@ -68,7 +68,7 @@ input::placeholder { color: rgba(255,255,255,.62); text-transform: none; }
 </aside>
 <main>
 <div class="card" id="modeCard">
-<p id="status">Pilih mode main Gaplek.</p>
+<p id="status">Pilih mode main Gaplek 5 pemain termasuk kamu.</p>
 <div class="modes">
 <button id="aiBtn">Vs AI</button>
 <button id="onlineBtn">Vs User Online</button>
@@ -187,10 +187,10 @@ function myTurn() {
 }
 
 function renderPlayers() {
-    document.getElementById("playersBar").innerHTML = [0, 1].map((i) => {
+    document.getElementById("playersBar").innerHTML = players.map((_, i) => {
         const photo = profiles[i]?.profilePhoto || "";
         return "<div class='playerBox" + (turn === i && !gameOver ? " active" : "") + "'><img src='" + photo + "' alt=''><div style='min-width:0;'><div class='pname'>" + players[i] + "</div><div class='pinfo'>" + hands[i].length + " kartu</div></div></div>";
-    }).join("<div id='timerBox'><small>WAKTU</small><span id='timerText'>60</span></div>");
+    }).join("") + "<div id='timerBox'><small>WAKTU</small><span id='timerText'>60</span></div>";
 }
 
 function render(extra) {
@@ -228,22 +228,23 @@ function syncState() {
 }
 
 function checkEnd() {
-    if (hands[0].length === 0 || hands[1].length === 0) {
+    if (hands.some((hand) => hand.length === 0)) {
         gameOver = true;
         clearInterval(timerInterval);
-        const winner = hands[0].length === 0 ? 0 : 1;
+        const winner = hands.findIndex((hand) => hand.length === 0);
         document.getElementById("turnText").textContent = "Gaplek! Pemenang: " + players[winner] + " 🎉";
         render();
         document.getElementById("turnText").textContent = "Gaplek! Pemenang: " + players[winner] + " 🎉";
         syncState();
         return true;
     }
-    const stuck = !hands[0].some(playable) && !hands[1].some(playable) && stock.length === 0;
+    const stuck = hands.every((hand) => !hand.some(playable)) && stock.length === 0;
     if (stuck) {
         gameOver = true;
         clearInterval(timerInterval);
         const sum = (hand) => hand.reduce((total, tile) => total + tile[0] + tile[1], 0);
-        const winner = sum(hands[0]) === sum(hands[1]) ? -1 : (sum(hands[0]) < sum(hands[1]) ? 0 : 1);
+        const sums = hands.map(sum);
+        const winner = sums.filter((value) => value === Math.min(...sums)).length > 1 ? -1 : sums.indexOf(Math.min(...sums));
         render();
         document.getElementById("turnText").textContent = winner < 0 ? "Seri, sama-sama buntu." : "Buntu. Pemenang poin terkecil: " + players[winner] + " 🎉";
         syncState();
@@ -255,7 +256,7 @@ function checkEnd() {
 function nextTurn(extra) {
     selected = -1;
     if (checkEnd()) return;
-    turn = 1 - turn;
+    turn = (turn + 1) % players.length;
     render(extra);
     startTimer();
     syncState();
@@ -304,20 +305,22 @@ function doPass(reason) {
 }
 
 function maybeAi() {
-    if (mode !== "ai" || turn !== 1 || gameOver) return;
+    if (mode !== "ai" || turn === 0 || gameOver) return;
+    const aiIndex = turn;
     setTimeout(() => {
+        if (turn !== aiIndex || gameOver) return;
         let guard = 0;
-        while (!hands[1].some(playable) && stock.length && guard++ < 20) hands[1].push(stock.pop());
-        const options = hands[1].map((tile, i) => ({ tile, i })).filter(({ tile }) => playable(tile));
+        while (!hands[aiIndex].some(playable) && stock.length && guard++ < 20) hands[aiIndex].push(stock.pop());
+        const options = hands[aiIndex].map((tile, i) => ({ tile, i })).filter(({ tile }) => playable(tile));
         if (!options.length) {
-            nextTurn(players[1] + " lewat.");
+            nextTurn(players[aiIndex] + " lewat.");
             return;
         }
         options.sort((a, b) => (b.tile[0] + b.tile[1]) - (a.tile[0] + a.tile[1]));
         const choice = options[0];
         const [left, right] = ends();
         const side = !board.length ? "right" : (choice.tile.includes(left) && !choice.tile.includes(right) ? "left" : "right");
-        hands[1].splice(choice.i, 1);
+        hands[aiIndex].splice(choice.i, 1);
         place(choice.tile, side);
         nextTurn();
     }, 900);
@@ -325,8 +328,9 @@ function maybeAi() {
 
 function deal() {
     const deck = shuffle(allDominoes());
-    hands = [deck.slice(0, 7), deck.slice(7, 14)];
-    stock = deck.slice(14);
+    const perPlayer = players.length >= 5 ? 5 : 7;
+    hands = players.map((_, i) => deck.slice(i * perPlayer, (i + 1) * perPlayer));
+    stock = deck.slice(players.length * perPlayer);
     board = [];
     turn = 0;
     selected = -1;
@@ -361,9 +365,11 @@ document.getElementById("passBtn").addEventListener("click", () => doPass());
 
 document.getElementById("aiBtn").addEventListener("click", () => {
     const aiNames = ["Rizky", "Dimas", "Fajar", "Bima", "Arka", "Galih", "Raka", "Yoga", "Ilham", "Bagas", "Sinta", "Putri", "Dewi", "Rina", "Maya"];
-    const aiName = aiNames[Math.floor(Math.random() * aiNames.length)];
-    startGame("ai", [myName, aiName], 0);
-    profiles[1] = { profilePhoto: "https://api.dicebear.com/9.x/adventurer/svg?seed=" + encodeURIComponent(aiName) };
+    const shuffled = shuffle([...aiNames]).slice(0, 4);
+    startGame("ai", [myName, ...shuffled], 0);
+    shuffled.forEach((aiName, i) => {
+        profiles[i + 1] = { profilePhoto: "https://api.dicebear.com/9.x/adventurer/svg?seed=" + encodeURIComponent(aiName) };
+    });
     render();
 });
 document.getElementById("onlineBtn").addEventListener("click", () => {
@@ -381,8 +387,14 @@ document.getElementById("joinBtn").addEventListener("click", () => {
     socket.emit("gapleJoin", { code, username: myName });
 });
 
-socket.on("gapleWaiting", () => {
-    document.getElementById("status").textContent = "Menunggu user online lain masuk. Biarkan halaman ini terbuka yaa.";
+socket.on("gapleWaiting", (data) => {
+    document.getElementById("status").textContent = "Menunggu pemain online: " + (data?.count || 1) + "/5 pemain. Biarkan halaman ini terbuka yaa.";
+});
+socket.on("gapleRoomPlayers", (data) => {
+    document.getElementById("status").innerHTML = "Room " + data.code + ": " + data.players.length + "/5 pemain (" + data.players.join(", ") + ")." +
+        (data.players[0] === myName && data.players.length >= 2 ? "<br><button id='beginBtn' style='margin-top:10px;padding:10px 16px;'>Mulai Sekarang</button>" : "<br>Menunggu host memulai...");
+    const beginBtn = document.getElementById("beginBtn");
+    if (beginBtn) beginBtn.addEventListener("click", () => socket.emit("gapleBegin"));
 });
 socket.on("gapleRoom", (data) => {
     const link = "https://minigame.reycode.loc.cc/join/gaplek/" + data.code;
