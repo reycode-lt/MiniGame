@@ -7,8 +7,9 @@ const crypto = require("crypto");
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server);
-const PORT = process.env.PORT || 3000;
+const io = new Server(server, { cors: { origin: "*" } });
+const config = require("./config");
+const PORT = process.env.PORT || process.env.SERVER_PORT || config.port || 3000;
 
 app.use(express.json());
 app.use(express.static(path.join(__dirname, "public")));
@@ -270,7 +271,7 @@ setInterval(() => {
 }, 140);
 
 if (require.main === module) {
-    server.listen(PORT, () => {
+    server.listen(PORT, config.host || "0.0.0.0", () => {
         console.log("MiniGame jalan di port " + PORT);
     });
 }
