@@ -93,11 +93,11 @@ input[type=range] { accent-color: #fff; padding: 0; }
 <canvas id="table" width="800" height="440"></canvas>
 <div id="powerCol">
 <span>Gas</span>
-<input id="power" type="range" min="10" max="100" value="55" orient="vertical">
-<button id="shootBtn">Tembak</button>
+<input id="power" type="range" min="0" max="100" value="0" orient="vertical">
+<span style="font-size:11px;text-align:center;color:rgba(255,255,255,.8);">Tarik ke bawah, lepas buat tembak</span>
 </div>
 </div>
-<p style="margin-top:12px;color:rgba(255,255,255,.8);font-size:13px;line-height:1.55;">Bola yang kebidik lingkarannya merah, garis merah arah bola itu jalan, garis kuning arah bola putih mantul. Kiri gerak stik, kanan gas tembak, waktu 60 detik.</p>
+<p style="margin-top:12px;color:rgba(255,255,255,.8);font-size:13px;line-height:1.55;">Bola yang kebidik lingkarannya merah, garis merah arah bola itu jalan, garis kuning arah bola putih mantul. Kiri gerak stik, kanan tarik gas ke bawah terus lepas buat tembak, waktu 60 detik.</p>
 </div>
 </main>
 <script src="/socket.io/socket.io.js"></script>
@@ -520,11 +520,17 @@ aimPad.addEventListener("pointerup", () => { aimDragging = false; });
 aimPad.addEventListener("touchstart", moveAimPad, { passive: true });
 aimPad.addEventListener("touchmove", moveAimPad, { passive: true });
 
-document.getElementById("shootBtn").addEventListener("click", () => {
-    if (!myTurn() || moving || gameOver) return;
-    const power = 4 + Number(document.getElementById("power").value) / 100 * 14;
+const powerInput = document.getElementById("power");
+function releaseGas() {
+    const value = Number(powerInput.value);
+    powerInput.value = 0;
+    if (!myTurn() || moving || gameOver || value < 8) return;
+    const power = 3 + value / 100 * 15;
     shoot(aimAngle, power, false);
-});
+}
+powerInput.addEventListener("pointerup", releaseGas);
+powerInput.addEventListener("touchend", releaseGas);
+powerInput.addEventListener("change", releaseGas);
 
 document.getElementById("aiBtn").addEventListener("click", () => startGame("ai", [myName, "AI"], 0));
 document.getElementById("onlineBtn").addEventListener("click", () => {
