@@ -78,6 +78,10 @@ app.get("/profile", (req, res) => {
     res.sendFile(path.join(__dirname, "public", "profile.html"));
 });
 
+app.get(["/game/pool", "/8ballpool"], (req, res) => {
+    res.sendFile(path.join(__dirname, "public", "game", "pool.html"));
+});
+
 
 
 
@@ -233,6 +237,24 @@ function spawnPlayer(id, username) {
     };
 }
 
+
+const poolQueue = [];
+const poolRooms = new Map();
+
+function poolRoomCode() {
+    return Math.random().toString(36).slice(2, 8).toUpperCase();
+}
+
+function poolStart(room) {
+    room.players.forEach((player, index) => {
+        io.to(player.id).emit("poolStart", {
+            room: room.code,
+            you: index,
+            players: room.players.map((p) => p.username)
+        });
+    });
+}
+
 io.on("connection", (socket) => {
     socket.on("presence", (username) => {
         const name = String(username || "").trim().slice(0, 24);
@@ -261,6 +283,60 @@ io.on("connection", (socket) => {
         player.nextDir = { x, y };
     });
 
+
+    socket.on("poolQueue", (username) => {
+        const name = String(username || "Pemain").trim().slice(0, 24) || "Pemain";
+        const waiting = poolQueue.find((p) => p.id !== socket.id);
+        if (!waiting) {
+            if (!poolQueue.some((p) => p.id === socket.id)) poolQueue.push({ id: socket.id, username: name });
+            socket.emit("poolWaiting");
+            return;
+        }
+        poolQueue.splice(poolQueue.indexOf(waiting), 1);
+        const room = { code: poolRoomCode(), players: [waiting, { id: socket.id, username: name }] };
+        poolRooms.set(room.code, room);
+        socket.data.poolRoom = room.code;
+        const other = io.sockets.sockets.get(waiting.id);
+        if (other) other.data.poolRoom = room.code;
+        poolStart(room);
+    });
+
+    socket.on("poolCreate", (username) => {
+        const name = String(username || "Pemain").trim().slice(0, 24) || "Pemain";
+        const room = { code: poolRoomCode(), players: [{ id: socket.id, username: name }] };
+        poolRooms.set(room.code, room);
+        socket.data.poolRoom = room.code;
+        socket.emit("poolRoom", { code: room.code });
+    });
+
+    socket.on("poolJoin", (data) => {
+        const code = String(data?.code || "").trim().toUpperCase();
+        const name = String(data?.username || "Pemain").trim().slice(0, 24) || "Pemain";
+        const room = poolRooms.get(code);
+        if (!room) return socket.emit("poolError", "Kode ruangan tidak ditemukan.");
+        if (room.players.length >= 2) return socket.emit("poolError", "Ruangan sudah penuh.");
+        if (room.players[0].id === socket.id) return socket.emit("poolError", "Itu ruangan kamu sendiri.");
+        room.players.push({ id: socket.id, username: name });
+        socket.data.poolRoom = room.code;
+        poolStart(room);
+    });
+
+    socket.on("poolShot", (shot) => {
+        const room = poolRooms.get(socket.data.poolRoom);
+        if (!room) return;
+        room.players.forEach((player) => {
+            if (player.id !== socket.id) io.to(player.id).emit("poolShot", shot);
+        });
+    });
+
+    socket.on("poolState", (state) => {
+        const room = poolRooms.get(socket.data.poolRoom);
+        if (!room) return;
+        room.players.forEach((player) => {
+            if (player.id !== socket.id) io.to(player.id).emit("poolState", state);
+        });
+    });
+
     socket.on("disconnect", () => {
         players.delete(socket.id);
         const goneName = onlineUsers.get(socket.id);
@@ -273,6 +349,15 @@ io.on("connection", (socket) => {
             }
         }
         broadcastOnline();
+        const queueIndex = poolQueue.findIndex((p) => p.id === socket.id);
+        if (queueIndex >= 0) poolQueue.splice(queueIndex, 1);
+        const room = poolRooms.get(socket.data.poolRoom);
+        if (room) {
+            room.players.forEach((player) => {
+                if (player.id !== socket.id) io.to(player.id).emit("poolLeft");
+            });
+            poolRooms.delete(room.code);
+        }
     });
 });
 

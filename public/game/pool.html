@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#000000">
+<title>8 Ball Pool - ReyCode MiniGame</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+body { min-height: 100dvh; color: #fff; background: #000; background-size: cover; background-position: center; background-attachment: fixed; }
+.glass, .card, header, input { background: linear-gradient(150deg, rgba(255,255,255,.16), rgba(255,255,255,.05) 45%, rgba(255,255,255,.10)); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); border: 1px solid rgba(255,255,255,.26); box-shadow: inset 0 1px 0 rgba(255,255,255,.5), inset 0 -1px 0 rgba(255,255,255,.08), 0 12px 30px rgba(0,0,0,.55); }
+header { border-left: none; border-right: none; border-top: none; padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 10; }
+header h1 { font-size: 20px; letter-spacing: -.02em; }
+main { max-width: 900px; margin: 0 auto; padding: 18px 14px calc(22px + env(safe-area-inset-bottom)); }
+.card { border-radius: 22px; padding: 18px; margin-bottom: 14px; }
+.modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+button { background: #fff; color: #000; border: none; border-radius: 16px; padding: 15px 18px; font-size: 15.5px; font-weight: 750; cursor: pointer; font-family: inherit; box-shadow: 0 12px 26px rgba(0,0,0,.6); }
+button:active { transform: scale(.985); }
+button.ghost { background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.26); box-shadow: none; }
+input { width: 100%; border-radius: 16px; padding: 14px 15px; font-size: 15px; color: #fff; outline: none; font-family: inherit; text-transform: uppercase; }
+input::placeholder { color: rgba(255,255,255,.62); text-transform: none; }
+.joinrow { display: flex; gap: 10px; margin-top: 12px; }
+.joinrow button { flex: 0 0 auto; }
+#status { font-weight: 700; margin-bottom: 12px; line-height: 1.55; }
+#tableWrap { display: none; }
+canvas { width: 100%; border-radius: 18px; border: 1px solid rgba(255,255,255,.26); box-shadow: 0 16px 36px rgba(0,0,0,.6); touch-action: none; background: #14532d; }
+.powerrow { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+input[type=range] { flex: 1; accent-color: #fff; padding: 0; }
+.hamburger { background: linear-gradient(150deg, rgba(255,255,255,.16), rgba(255,255,255,.05) 45%, rgba(255,255,255,.10)); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); border: 1px solid rgba(255,255,255,.26); border-radius: 14px; width: 46px; height: 46px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; cursor: pointer; box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 8px 20px rgba(0,0,0,.45); padding: 0; }
+.hamburger span { display: block; width: 20px; height: 2px; background: #fff; border-radius: 2px; }
+.drawer { position: fixed; top: 0; right: 0; height: 100dvh; width: min(300px, 84vw); background: linear-gradient(160deg, rgba(255,255,255,.18), rgba(255,255,255,.06) 45%, rgba(255,255,255,.12)); -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); border-left: 1px solid rgba(255,255,255,.26); box-shadow: -18px 0 40px rgba(0,0,0,.55); z-index: 50; transform: translateX(105%); transition: transform .28s ease; padding: 22px 18px; display: flex; flex-direction: column; gap: 10px; }
+.drawer.open { transform: translateX(0); }
+.drawer h2 { font-size: 20px; margin-bottom: 8px; }
+.drawer a, .drawer button { display: block; width: 100%; text-align: left; color: #fff; text-decoration: none; font-weight: 700; font-size: 15px; padding: 14px 16px; border-radius: 16px; background: linear-gradient(150deg, rgba(255,255,255,.14), rgba(255,255,255,.05)); border: 1px solid rgba(255,255,255,.22); box-shadow: none; }
+.overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 40; opacity: 0; pointer-events: none; transition: opacity .28s ease; }
+.overlay.open { opacity: 1; pointer-events: auto; }
+</style>
+</head>
+<body>
+<header>
+<h1>8 Ball Pool</h1>
+<button class="hamburger" id="hamburgerBtn" aria-label="Menu"><span></span><span></span><span></span></button>
+</header>
+<div class="overlay" id="menuOverlay"></div>
+<aside class="drawer" id="menuDrawer">
+<h2>Menu</h2>
+<a href="/dashboard">Dashboard</a>
+<a href="/game">Game</a>
+<a href="/rank">Rank</a>
+<a href="/profile">Profile</a>
+<button id="logoutBtn">Keluar</button>
+</aside>
+<main>
+<div class="card" id="modeCard">
+<p id="status">Pilih mode main 8 Ball Pool.</p>
+<div class="modes">
+<button id="aiBtn">Vs AI</button>
+<button id="onlineBtn">Vs User Online</button>
+<button id="createBtn" class="ghost">Undang Teman</button>
+</div>
+<div class="joinrow">
+<input id="roomInput" maxlength="6" placeholder="Kode ruangan teman">
+<button id="joinBtn">Gabung</button>
+</div>
+</div>
+<div class="card" id="tableWrap">
+<p id="turnText" style="font-weight:700;margin-bottom:12px;"></p>
+<canvas id="table" width="800" height="440"></canvas>
+<div class="powerrow">
+<span>Power</span>
+<input id="power" type="range" min="10" max="100" value="55">
+<button id="shootBtn">Tembak</button>
+</div>
+<p style="margin-top:12px;color:rgba(255,255,255,.8);font-size:13px;line-height:1.55;">Sentuh meja untuk arahkan stik, atur power, terus tap Tembak. Masukkan bola solid atau stripe sesuai giliranmu, bola 8 terakhir.</p>
+</div>
+</main>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const token = localStorage.getItem("minigame_token");
+if (!token) location.href = "/";
+const myName = localStorage.getItem("minigame_username") || "Pemain";
+const socket = io({ transports: ["websocket", "polling"] });
+socket.on("connect", () => socket.emit("presence", myName));
+
+document.getElementById("hamburgerBtn").addEventListener("click", () => {
+    document.getElementById("menuDrawer").classList.add("open");
+    document.getElementById("menuOverlay").classList.add("open");
+});
+document.getElementById("menuOverlay").addEventListener("click", () => {
+    document.getElementById("menuDrawer").classList.remove("open");
+    document.getElementById("menuOverlay").classList.remove("open");
+});
+document.getElementById("logoutBtn").addEventListener("click", () => {
+    localStorage.removeItem("minigame_token");
+    localStorage.removeItem("minigame_username");
+    location.href = "/";
+});
+
+const W = 800, H = 440, R = 11;
+const pockets = [[28,28],[400,22],[772,28],[28,412],[400,418],[772,412]];
+const colors = ["#facc15","#2563eb","#dc2626","#7c3aed","#f97316","#16a34a","#991b1b","#111827","#facc15","#2563eb","#dc2626","#7c3aed","#f97316","#16a34a","#991b1b"];
+let balls = [];
+let mode = "";
+let myIndex = 0;
+let turn = 0;
+let groups = [null, null];
+let moving = false;
+let aim = { x: 600, y: 220 };
+let shotPocketed = [];
+let cuePocketed = false;
+let players = [myName, "AI"];
+let gameOver = false;
+
+function rack() {
+    balls = [{ n: 0, x: 200, y: 220, vx: 0, vy: 0, out: false }];
+    const order = [1,9,2,8,10,3,11,4,12,5,13,6,14,7,15];
+    let i = 0;
+    for (let col = 0; col < 5; col++) {
+        for (let row = 0; row <= col; row++) {
+            balls.push({ n: order[i++], x: 560 + col * 20, y: 220 + (row - col / 2) * 21, vx: 0, vy: 0, out: false });
+        }
+    }
+}
+
+function groupOf(n) {
+    if (n === 0) return "cue";
+    if (n === 8) return "eight";
+    return n < 8 ? "solid" : "stripe";
+}
+
+function remaining(group) {
+    return balls.filter((b) => !b.out && groupOf(b.n) === group).length;
+}
+
+function startGame(newMode, names, index) {
+    mode = newMode;
+    players = names;
+    myIndex = index;
+    turn = 0;
+    groups = [null, null];
+    gameOver = false;
+    rack();
+    document.getElementById("modeCard").style.display = "none";
+    document.getElementById("tableWrap").style.display = "block";
+    updateTurn();
+    draw();
+    maybeAi();
+}
+
+function myTurn() {
+    if (mode === "ai") return turn === 0;
+    return turn === myIndex;
+}
+
+function updateTurn(extra) {
+    const groupText = groups[turn] ? " (" + (groups[turn] === "solid" ? "solid" : "stripe") + ")" : "";
+    document.getElementById("turnText").textContent = (extra ? extra + " " : "") + "Giliran " + players[turn] + groupText + (myTurn() ? " — giliranmu" : "");
+}
+
+function draw() {
+    const ctx = document.getElementById("table").getContext("2d");
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = "#166534";
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = "rgba(255,255,255,.25)";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(24, 24, W - 48, H - 48);
+    pockets.forEach(([x, y]) => {
+        ctx.beginPath();
+        ctx.arc(x, y, 20, 0, Math.PI * 2);
+        ctx.fillStyle = "#000";
+        ctx.fill();
+    });
+    const cue = balls[0];
+    if (!moving && !gameOver && myTurn() && cue && !cue.out) {
+        ctx.beginPath();
+        ctx.moveTo(cue.x, cue.y);
+        ctx.lineTo(aim.x, aim.y);
+        ctx.strokeStyle = "rgba(255,255,255,.75)";
+        ctx.setLineDash([8, 8]);
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.setLineDash([]);
+    }
+    balls.forEach((b) => {
+        if (b.out) return;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, R, 0, Math.PI * 2);
+        ctx.fillStyle = b.n === 0 ? "#fff" : colors[b.n - 1];
+        ctx.fill();
+        ctx.strokeStyle = "rgba(0,0,0,.45)";
+        ctx.stroke();
+        if (b.n > 8) {
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, R, 0, Math.PI * 2);
+            ctx.fillStyle = "#fff";
+            ctx.fill();
+            ctx.beginPath();
+            ctx.rect(b.x - R, b.y - 5, R * 2, 10);
+            ctx.fillStyle = colors[b.n - 1];
+            ctx.fill();
+        }
+        if (b.n > 0) {
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, 6.5, 0, Math.PI * 2);
+            ctx.fillStyle = "#fff";
+            ctx.fill();
+            ctx.fillStyle = "#111827";
+            ctx.font = "bold 8px Arial";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(String(b.n), b.x, b.y);
+        }
+    });
+}
+
+function step() {
+    let anyMoving = false;
+    balls.forEach((b) => {
+        if (b.out) return;
+        b.x += b.vx;
+        b.y += b.vy;
+        b.vx *= 0.985;
+        b.vy *= 0.985;
+        if (Math.hypot(b.vx, b.vy) < 0.08) { b.vx = 0; b.vy = 0; }
+        if (Math.hypot(b.vx, b.vy) > 0) anyMoving = true;
+        if (b.x < 24 + R) { b.x = 24 + R; b.vx = Math.abs(b.vx); }
+        if (b.x > W - 24 - R) { b.x = W - 24 - R; b.vx = -Math.abs(b.vx); }
+        if (b.y < 24 + R) { b.y = 24 + R; b.vy = Math.abs(b.vy); }
+        if (b.y > H - 24 - R) { b.y = H - 24 - R; b.vy = -Math.abs(b.vy); }
+        pockets.forEach(([px, py]) => {
+            if (!b.out && Math.hypot(b.x - px, b.y - py) < 22) {
+                b.out = true;
+                b.vx = 0;
+                b.vy = 0;
+                if (b.n === 0) cuePocketed = true;
+                else shotPocketed.push(b.n);
+            }
+        });
+    });
+    for (let i = 0; i < balls.length; i++) {
+        for (let j = i + 1; j < balls.length; j++) {
+            const a = balls[i], b = balls[j];
+            if (a.out || b.out) continue;
+            const dx = b.x - a.x, dy = b.y - a.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist > 0 && dist < R * 2) {
+                const nx = dx / dist, ny = dy / dist;
+                const overlap = (R * 2 - dist) / 2;
+                a.x -= nx * overlap; a.y -= ny * overlap;
+                b.x += nx * overlap; b.y += ny * overlap;
+                const p = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+                if (p > 0) {
+                    a.vx -= p * nx; a.vy -= p * ny;
+                    b.vx += p * nx; b.vy += p * ny;
+                }
+            }
+        }
+    }
+    draw();
+    if (anyMoving) requestAnimationFrame(step);
+    else finishShot();
+}
+
+function shoot(angle, power, remote) {
+    if (moving || gameOver) return;
+    const cue = balls[0];
+    if (cue.out) { cue.out = false; cue.x = 200; cue.y = 220; }
+    shotPocketed = [];
+    cuePocketed = false;
+    cue.vx = Math.cos(angle) * power;
+    cue.vy = Math.sin(angle) * power;
+    moving = true;
+    if (!remote && mode === "online") socket.emit("poolShot", { angle, power, balls });
+    requestAnimationFrame(step);
+}
+
+function finishShot() {
+    moving = false;
+    const shooter = turn;
+    const eight = shotPocketed.includes(8);
+    if (eight) {
+        const cleared = groups[shooter] && remaining(groups[shooter]) === 0;
+        gameOver = true;
+        const winner = cleared && !cuePocketed ? shooter : 1 - shooter;
+        document.getElementById("turnText").textContent = "Permainan selesai. Pemenang: " + players[winner] + " 🎱";
+        if (mode === "online") socket.emit("poolState", { balls, turn, groups, gameOver, winner });
+        draw();
+        return;
+    }
+    let keep = false;
+    if (!groups[shooter]) {
+        const first = shotPocketed.find((n) => n !== 8);
+        if (first) {
+            groups[shooter] = groupOf(first);
+            groups[1 - shooter] = groups[shooter] === "solid" ? "stripe" : "solid";
+            keep = true;
+        }
+    } else if (shotPocketed.some((n) => groupOf(n) === groups[shooter])) {
+        keep = true;
+    }
+    if (cuePocketed) {
+        balls[0].out = false;
+        balls[0].x = 200;
+        balls[0].y = 220;
+        balls[0].vx = 0;
+        balls[0].vy = 0;
+        keep = false;
+    }
+    if (!keep) turn = 1 - turn;
+    updateTurn(cuePocketed ? "Bola putih masuk." : "");
+    draw();
+    if (mode === "online" && shooter === myIndex) socket.emit("poolState", { balls, turn, groups, gameOver });
+    maybeAi();
+}
+
+function maybeAi() {
+    if (mode !== "ai" || turn !== 1 || gameOver || moving) return;
+    setTimeout(() => {
+        const cue = balls[0];
+        let targets = balls.filter((b) => !b.out && b.n !== 0);
+        if (groups[1]) {
+            const mine = targets.filter((b) => groupOf(b.n) === groups[1]);
+            targets = mine.length ? mine : targets.filter((b) => b.n === 8);
+        } else {
+            targets = targets.filter((b) => b.n !== 8);
+        }
+        if (!targets.length) return;
+        let best = null;
+        targets.forEach((b) => {
+            pockets.forEach(([px, py]) => {
+                const score = Math.hypot(b.x - px, b.y - py) + Math.hypot(cue.x - b.x, cue.y - b.y) * 0.4;
+                if (!best || score < best.score) best = { b, px, py, score };
+            });
+        });
+        const dx = best.px - best.b.x, dy = best.py - best.b.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const ghostX = best.b.x - dx / len * R * 2;
+        const ghostY = best.b.y - dy / len * R * 2;
+        const angle = Math.atan2(ghostY - cue.y, ghostX - cue.x) + (Math.random() - 0.5) * 0.035;
+        shoot(angle, 11 + Math.random() * 4, true);
+    }, 900);
+}
+
+const canvas = document.getElementById("table");
+function setAim(event) {
+    const rect = canvas.getBoundingClientRect();
+    const point = event.touches ? event.touches[0] : event;
+    aim.x = (point.clientX - rect.left) / rect.width * W;
+    aim.y = (point.clientY - rect.top) / rect.height * H;
+    draw();
+}
+canvas.addEventListener("pointerdown", setAim);
+canvas.addEventListener("pointermove", (e) => { if (e.buttons) setAim(e); });
+canvas.addEventListener("touchstart", setAim, { passive: true });
+canvas.addEventListener("touchmove", setAim, { passive: true });
+
+document.getElementById("shootBtn").addEventListener("click", () => {
+    if (!myTurn() || moving || gameOver) return;
+    const cue = balls[0];
+    const angle = Math.atan2(aim.y - cue.y, aim.x - cue.x);
+    const power = 4 + Number(document.getElementById("power").value) / 100 * 14;
+    shoot(angle, power, false);
+});
+
+document.getElementById("aiBtn").addEventListener("click", () => startGame("ai", [myName, "AI"], 0));
+document.getElementById("onlineBtn").addEventListener("click", () => {
+    document.getElementById("status").textContent = "Mencari user online lain...";
+    socket.emit("poolQueue", myName);
+});
+document.getElementById("createBtn").addEventListener("click", () => {
+    document.getElementById("status").textContent = "Membuat ruangan...";
+    socket.emit("poolCreate", myName);
+});
+document.getElementById("joinBtn").addEventListener("click", () => {
+    const code = document.getElementById("roomInput").value.trim().toUpperCase();
+    if (!code) return;
+    document.getElementById("status").textContent = "Gabung ruangan " + code + "...";
+    socket.emit("poolJoin", { code, username: myName });
+});
+
+socket.on("poolWaiting", () => {
+    document.getElementById("status").textContent = "Menunggu user online lain masuk. Biarkan halaman ini terbuka yaa.";
+});
+socket.on("poolRoom", (data) => {
+    document.getElementById("status").innerHTML = "Kode ruangan kamu: <b style='font-size:22px;letter-spacing:2px;'>" + data.code + "</b><br>Kirim kode ini ke temanmu, dia masukkan di kolom kode ruangan. Menunggu teman gabung...";
+});
+socket.on("poolError", (msg) => {
+    document.getElementById("status").textContent = msg;
+});
+socket.on("poolStart", (data) => startGame("online", data.players, data.you));
+socket.on("poolShot", (shot) => {
+    if (shot.balls) balls = shot.balls;
+    shoot(shot.angle, shot.power, true);
+});
+socket.on("poolState", (state) => {
+    balls = state.balls;
+    turn = state.turn;
+    groups = state.groups;
+    gameOver = state.gameOver;
+    if (gameOver && state.winner !== undefined) {
+        document.getElementById("turnText").textContent = "Permainan selesai. Pemenang: " + players[state.winner] + " 🎱";
+    } else {
+        updateTurn();
+    }
+    draw();
+});
+socket.on("poolLeft", () => {
+    document.getElementById("turnText").textContent = "Lawan keluar dari permainan.";
+    gameOver = true;
+});
+
+(function () {
+    fetch("/api/me", { headers: { Authorization: "Bearer " + token } })
+        .then((r) => r.json())
+        .then((data) => {
+            if (data.ok && data.user.background) {
+                document.body.style.backgroundImage = "url(" + data.user.background + ")";
+            }
+        })
+        .catch(() => {});
+})();
+</script>
+</body>
+</html>
