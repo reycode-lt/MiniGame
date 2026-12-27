@@ -335,7 +335,7 @@ function draw() {
             }
         }
     }
-    if (cue && !cue.out && !gameOver && (myTurn() || stickThrust > 0)) {
+    if (cue && !cue.out && !gameOver && !moving && (myTurn() || stickThrust > 0)) {
         const backX = Math.cos(aimAngle), backY = Math.sin(aimAngle);
         const gap = 16 + gasValue * 0.85 - stickThrust;
         const tipX = cue.x - backX * gap;
