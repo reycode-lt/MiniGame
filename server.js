@@ -173,6 +173,10 @@ setInterval(() => {
     });
 }, 140);
 
-server.listen(PORT, () => {
-    console.log("MiniGame jalan di port " + PORT);
-});
+if (require.main === module) {
+    server.listen(PORT, () => {
+        console.log("MiniGame jalan di port " + PORT);
+    });
+}
+
+module.exports = app;
