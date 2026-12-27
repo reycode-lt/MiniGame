@@ -33,7 +33,7 @@ main { max-width: 760px; margin: 0 auto; padding: 18px; }
 </div>
 </main>
 <script>
-fetch("/api/pringkat").then((r) => r.json()).then((data) => {
+fetch("https://okeconnect.reycode.loc.cc/api/pringkat").then((r) => r.json()).then((data) => {
     const list = document.getElementById("list");
     if (!data.db) {
         list.textContent = "Database MongoDB belum tersambung. Isi MONGODB_URI di environment variable.";

@@ -49,7 +49,7 @@ document.getElementById("logoutBtn").addEventListener("click", () => {
     localStorage.removeItem("minigame_username");
     location.href = "/";
 });
-fetch("/api/me", { headers: { Authorization: "Bearer " + token } })
+fetch("https://okeconnect.reycode.loc.cc/api/me", { headers: { Authorization: "Bearer " + token } })
     .then((r) => r.json())
     .then((data) => {
         if (!data.ok) {

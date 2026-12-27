@@ -134,7 +134,7 @@ socket.on("state", (state) => {
     scoreList.innerHTML = sorted.map((p, i) => (i + 1) + ". " + p.username + " - " + p.score).join("<br>");
     const me = state.players.find((p) => p.id === myId);
     if (me && me.score < lastScore && lastScore > 0) {
-        fetch("/api/score", {
+        fetch("https://okeconnect.reycode.loc.cc/api/score", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ username: myName, score: lastScore, game: "ular" })
