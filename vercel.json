@@ -1,5 +1,9 @@
 {
+  "cleanUrls": true,
   "rewrites": [
-    { "source": "/(.*)", "destination": "/api/index.js" }
+    { "source": "/game/ular", "destination": "/ular.html" },
+    { "source": "/game", "destination": "/game.html" },
+    { "source": "/dashboard", "destination": "/dashboard.html" },
+    { "source": "/rank", "destination": "/rank.html" }
   ]
 }
