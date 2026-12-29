@@ -1,146 +1,49 @@
 <!DOCTYPE html>
-<html lang="id">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#000000">
-<title>Login - ReyCode MiniGame</title>
-<style>
-* { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
-::selection { background: #fff; color: #000; }
-body { min-height: 100dvh; color: #fff; background: #000; background-size: cover; background-position: center; background-attachment: fixed; }
-.glass, .card, .game-card, header, input, .stat { background: linear-gradient(150deg, rgba(255,255,255,.16), rgba(255,255,255,.05) 45%, rgba(255,255,255,.10)); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); border: 1px solid rgba(255,255,255,.26); box-shadow: inset 0 1px 0 rgba(255,255,255,.5), inset 0 -1px 0 rgba(255,255,255,.08), 0 12px 30px rgba(0,0,0,.55); }
-header { border-left: none; border-right: none; border-top: none; padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; position: sticky; top: 0; z-index: 10; }
-header h1 { font-size: 20px; letter-spacing: -.02em; }
-nav a, nav button { color: #fff; font-weight: 700; text-decoration: none; margin-left: 14px; background: none; border: none; font-size: 14px; cursor: pointer; font-family: inherit; }
-main { max-width: 760px; margin: 0 auto; padding: 22px 18px calc(22px + env(safe-area-inset-bottom)); }
-.card, .game-card { border-radius: 22px; padding: 20px; }
-input { width: 100%; border-radius: 16px; padding: 14px 15px; font-size: 15px; margin-bottom: 14px; color: #fff; outline: none; font-family: inherit; }
-input::placeholder { color: rgba(255,255,255,.62); }
-input:disabled { opacity: .6; }
-button, .play, .submit { background: #fff; color: #000; border: none; border-radius: 16px; padding: 15px 20px; font-size: 15.5px; font-weight: 750; cursor: pointer; font-family: inherit; box-shadow: 0 12px 26px rgba(0,0,0,.6); text-align: center; }
-button:active, .play:active { transform: scale(.985); }
-a { color: #fff; }
-
-body { display: flex; align-items: center; justify-content: center; padding: 24px; }
-.card { width: 100%; max-width: 420px; }
-h1 { font-size: 29px; margin-bottom: 5px; letter-spacing: -.02em; text-shadow: 0 2px 14px rgba(0,0,0,.3); }
-p { color: rgba(255,255,255,.87); font-size: 14px; line-height: 1.55; margin-bottom: 18px; }
-.tabs { display: flex; gap: 8px; margin-bottom: 14px; }
-.tabs button { flex: 1; background: rgba(255,255,255,.12); color: #fff; box-shadow: none; border: 1px solid rgba(255,255,255,.26); }
-.tabs button.active { background: #fff; color: #000; }
-.submit { width: 100%; }
-#error { color: #fff; font-weight: 700; min-height: 22px; margin-top: 12px; font-size: 13px; }
-.links { margin-top: 14px; text-align: center; }
-.links a { font-weight: 700; margin: 0 8px; font-size: 13.5px; }
-/* comic-ui-reset */
-body { background: #fff7e0 !important; color: #1f2937 !important; }
-header, .card, .glass, .drawer, input, .playerBox, .game-card, .stat, .rank-row { background: #ffffff !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; border: 3px solid #111827 !important; box-shadow: 5px 5px 0 #111827 !important; color: #1f2937 !important; }
-header { border-left: none !important; border-right: none !important; border-top: none !important; background: #facc15 !important; }
-h1, h2, h3, p, span, label, a { color: inherit; }
-button, .play { background: #facc15 !important; color: #111827 !important; border: 3px solid #111827 !important; box-shadow: 4px 4px 0 #111827 !important; border-radius: 14px !important; font-weight: 900 !important; }
-button.ghost, .drawer a, .drawer button { background: #dbeafe !important; color: #111827 !important; }
-input { color: #111827 !important; }
-input::placeholder { color: #6b7280 !important; }
-.hamburger { background: #ffffff !important; border: 3px solid #111827 !important; box-shadow: 3px 3px 0 #111827 !important; }
-.hamburger span { background: #111827 !important; }
-.badge { background: #f9a8d4 !important; color: #111827 !important; border: 2px solid #111827; }
-#timerBox { background: #facc15 !important; border: 3px solid #111827; box-shadow: 4px 4px 0 #111827; }
-/* comic-ui-fix */
-body, main, .card, .game-card, .stat, .rank-row, .drawer { color: #111827 !important; }
-main p, main span, main div, main label, main h1, main h2, main h3, .drawer h2 { color: #111827 !important; }
-#table, #table .sname, #table .scards, #board, #board span { color: #ffffff !important; }
-#gameWrap { background: #fff7e0 !important; }
-.playerBox .pname, .playerBox .pinfo { color: #111827 !important; }
-a { color: #1d4ed8 !important; }
-.play, button, .drawer a { color: #111827 !important; }
-/* comic-ui-audit */
-main { max-width: 860px; }
-.card, .game-card { border-radius: 20px !important; }
-#table .seat .sname { color: #ffffff !important; text-shadow: 0 2px 8px #000 !important; }
-#table .seat .scards { color: #ffffff !important; }
-#board > span { color: #ffffff !important; }
-img { max-width: 100%; }
-</style>
-</head>
-<body>
+<html lang="id"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1030"><title>Login - ReyCode MiniGame</title>
+<link rel="stylesheet" href="/assets/theme.css"></head><body>
+<main style="padding-top:34px">
+<div class="headrow" style="margin-bottom:8px"><div>
+<div class="title">ReyCode<br><span class="gold">MiniGame</span></div>
+<p class="sub">Main Ular, 8 Ball Pool, dan Gaplek bareng teman. Kumpulkan koin, pasang taruhan koin antar pemain, naikkan rank kamu. Tanpa topup uang asli.</p>
+</div></div>
+<a class="hero" href="/game" style="display:block;margin-bottom:18px">
+<img class="cover" src="/assets/cover-pool.svg" alt="8 Ball Pool">
+<span class="badge">PALING RAMAI</span>
+<div class="herofoot"><div><h2>8 Ball Pool</h2><p>Vs AI, Vs Online, Buat Room</p></div><span class="btn">MAIN</span></div></a>
 <div class="card">
-<h1>ReyCode MiniGame</h1>
-<p>Login dulu, terus main ular multiplayer dan kejar peringkat satu.</p>
-<div class="tabs">
-<button id="tabLogin" class="active">Login</button>
-<button id="tabRegister">Register</button>
-</div>
-<input id="username" maxlength="24" placeholder="Username">
-<input id="password" type="password" placeholder="Password">
-<button class="submit" id="submitBtn">Login</button>
+<div class="tabs"><button id="tabLogin" class="active">Login</button><button id="tabRegister">Register</button></div>
+<input id="username" maxlength="24" placeholder="Username" autocomplete="username">
+<input id="password" type="password" placeholder="Password" autocomplete="current-password">
+<button class="btn wide" id="submitBtn">Login</button>
 <div id="error"></div>
-<div class="links">
-<a href="/rank">Rank</a>
-<a href="/dashboard">Dashboard</a>
+<p class="sub" style="text-align:center;margin-top:10px">Akun baru langsung dapat 500 koin awal.</p>
 </div>
+<div class="grid2" style="margin-top:16px">
+<div class="gamecard"><img class="cover" src="/assets/cover-ular.svg" alt="Ular"><div class="gamebody"><h3>Ular</h3><p>Multiplayer arena</p></div></div>
+<div class="gamecard"><img class="cover" src="/assets/cover-gaplek.svg" alt="Gaplek"><div class="gamebody"><h3>Gaplek</h3><p>5 pemain, domino</p></div></div>
 </div>
+</main>
 <script>
-let mode = "login";
-const tabLogin = document.getElementById("tabLogin");
-const tabRegister = document.getElementById("tabRegister");
-const submitBtn = document.getElementById("submitBtn");
-const errorBox = document.getElementById("error");
-
-function setMode(next) {
-    mode = next;
-    tabLogin.classList.toggle("active", mode === "login");
-    tabRegister.classList.toggle("active", mode === "register");
-    submitBtn.textContent = mode === "login" ? "Login" : "Register";
-    errorBox.textContent = "";
-}
-
-tabLogin.addEventListener("click", () => setMode("login"));
-tabRegister.addEventListener("click", () => setMode("register"));
-
-if (localStorage.getItem("minigame_token")) {
-    location.href = "/dashboard";
-}
-
-submitBtn.addEventListener("click", async () => {
-    const username = document.getElementById("username").value.trim();
-    const password = document.getElementById("password").value;
-    errorBox.textContent = "";
-    submitBtn.disabled = true;
-    try {
-        const res = await fetch("/api/" + mode, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ username, password })
-        });
-        const data = await res.json();
-        if (!data.ok) throw new Error(data.error || "Gagal.");
-        localStorage.setItem("minigame_token", data.token);
-        localStorage.setItem("minigame_username", data.user.username);
-        location.href = "/dashboard";
-    } catch (err) {
-        errorBox.textContent = err.message;
-    } finally {
-        submitBtn.disabled = false;
-    }
+let mode="login";
+const tabLogin=document.getElementById("tabLogin"),tabRegister=document.getElementById("tabRegister"),submitBtn=document.getElementById("submitBtn"),errorBox=document.getElementById("error");
+function setMode(next){mode=next;tabLogin.classList.toggle("active",mode==="login");tabRegister.classList.toggle("active",mode==="register");submitBtn.textContent=mode==="login"?"Login":"Register";errorBox.textContent="";}
+tabLogin.addEventListener("click",()=>setMode("login"));
+tabRegister.addEventListener("click",()=>setMode("register"));
+if(localStorage.getItem("minigame_token"))location.href="/dashboard";
+submitBtn.addEventListener("click",async()=>{
+ const username=document.getElementById("username").value.trim();
+ const password=document.getElementById("password").value;
+ errorBox.textContent="";submitBtn.disabled=true;
+ try{
+  const res=await fetch("/api/"+mode,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username,password})});
+  const data=await res.json();
+  if(!data.ok)throw new Error(data.error||"Gagal.");
+  localStorage.setItem("minigame_token",data.token);
+  localStorage.setItem("minigame_username",data.user.username);
+  location.href="/dashboard";
+ }catch(err){errorBox.textContent=err.message;}finally{submitBtn.disabled=false;}
 });
-</script>
-
-<script>
-(function () {
-    const bgToken = localStorage.getItem("minigame_token");
-    if (!bgToken) return;
-    fetch("/api/me", { headers: { Authorization: "Bearer " + bgToken } })
-        .then((r) => r.json())
-        .then((data) => {
-            if (data.ok && data.user.background) {
-                document.body.style.backgroundImage = "url(" + data.user.background + ")";
-                document.body.style.backgroundSize = "cover";
-                document.body.style.backgroundPosition = "center";
-                document.body.style.backgroundAttachment = "fixed";
-            }
-        })
-        .catch(() => {});
-})();
-</script>
-</body>
-</html>
+document.getElementById("password").addEventListener("keydown",(e)=>{if(e.key==="Enter")submitBtn.click();});
+</script></body></html>

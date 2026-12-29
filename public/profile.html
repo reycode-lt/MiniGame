@@ -1,189 +1,72 @@
 <!DOCTYPE html>
-<html lang="id">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#000000">
-<title>Profile - ReyCode MiniGame</title>
-<style>
-* { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
-::selection { background: #fff; color: #000; }
-body { min-height: 100dvh; color: #fff; background: #000; background-size: cover; background-position: center; background-attachment: fixed; }
-.glass, .card, .game-card, header, input, .stat { background: linear-gradient(150deg, rgba(255,255,255,.16), rgba(255,255,255,.05) 45%, rgba(255,255,255,.10)); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); border: 1px solid rgba(255,255,255,.26); box-shadow: inset 0 1px 0 rgba(255,255,255,.5), inset 0 -1px 0 rgba(255,255,255,.08), 0 12px 30px rgba(0,0,0,.55); }
-header { border-left: none; border-right: none; border-top: none; padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; position: sticky; top: 0; z-index: 10; }
-header h1 { font-size: 20px; letter-spacing: -.02em; }
-nav a, nav button { color: #fff; font-weight: 700; text-decoration: none; margin-left: 14px; background: none; border: none; font-size: 14px; cursor: pointer; font-family: inherit; }
-main { max-width: 760px; margin: 0 auto; padding: 22px 18px calc(22px + env(safe-area-inset-bottom)); }
-.card, .game-card { border-radius: 22px; padding: 20px; }
-input { width: 100%; border-radius: 16px; padding: 14px 15px; font-size: 15px; margin-bottom: 14px; color: #fff; outline: none; font-family: inherit; }
-input::placeholder { color: rgba(255,255,255,.62); }
-input:disabled { opacity: .6; }
-button, .play, .submit { background: #fff; color: #000; border: none; border-radius: 16px; padding: 15px 20px; font-size: 15.5px; font-weight: 750; cursor: pointer; font-family: inherit; box-shadow: 0 12px 26px rgba(0,0,0,.6); text-align: center; }
-button:active, .play:active { transform: scale(.985); }
-a { color: #fff; }
-
-main { max-width: 560px; }
-.card { text-align: center; }
-#photoPreview { width: 130px; height: 130px; border-radius: 50%; object-fit: cover; border: 2px solid rgba(255,255,255,.4); background: rgba(255,255,255,.1); margin-bottom: 14px; }
-label { display: block; text-align: left; font-size: 12.5px; font-weight: 650; margin: 14px 0 7px; color: rgba(255,255,255,.94); }
-input[type=file] { padding: 12px; }
-button { width: 100%; margin-top: 8px; }
-#msg { min-height: 22px; margin-top: 12px; font-weight: 700; font-size: 13px; }
-.lock { color: rgba(255,255,255,.65); font-size: 13px; text-align: left; margin-top: -6px; }
-
-.hamburger { background: linear-gradient(150deg, rgba(255,255,255,.16), rgba(255,255,255,.05) 45%, rgba(255,255,255,.10)); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); border: 1px solid rgba(255,255,255,.26); border-radius: 14px; width: 46px; height: 46px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; cursor: pointer; box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 8px 20px rgba(0,0,0,.45); padding: 0; }
-.hamburger span { display: block; width: 20px; height: 2px; background: #fff; border-radius: 2px; }
-.drawer { position: fixed; top: 0; right: 0; height: 100dvh; width: min(300px, 84vw); background: linear-gradient(160deg, rgba(255,255,255,.18), rgba(255,255,255,.06) 45%, rgba(255,255,255,.12)); -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); border-left: 1px solid rgba(255,255,255,.26); box-shadow: -18px 0 40px rgba(0,0,0,.55), inset 1px 0 0 rgba(255,255,255,.35); z-index: 50; transform: translateX(105%); transition: transform .28s ease; padding: 22px 18px calc(22px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; }
-.drawer.open { transform: translateX(0); }
-.drawer h2 { font-size: 20px; letter-spacing: -.02em; margin-bottom: 8px; }
-.drawer a, .drawer button { display: block; width: 100%; text-align: left; color: #fff; text-decoration: none; font-weight: 700; font-size: 15px; padding: 14px 16px; border-radius: 16px; background: linear-gradient(150deg, rgba(255,255,255,.14), rgba(255,255,255,.05)); border: 1px solid rgba(255,255,255,.22); box-shadow: inset 0 1px 0 rgba(255,255,255,.35); cursor: pointer; font-family: inherit; }
-.drawer a:active, .drawer button:active { transform: scale(.985); }
-.overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 40; opacity: 0; pointer-events: none; transition: opacity .28s ease; }
-.overlay.open { opacity: 1; pointer-events: auto; }
-/* comic-ui-reset */
-body { background: #fff7e0 !important; color: #1f2937 !important; }
-header, .card, .glass, .drawer, input, .playerBox, .game-card, .stat, .rank-row { background: #ffffff !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; border: 3px solid #111827 !important; box-shadow: 5px 5px 0 #111827 !important; color: #1f2937 !important; }
-header { border-left: none !important; border-right: none !important; border-top: none !important; background: #facc15 !important; }
-h1, h2, h3, p, span, label, a { color: inherit; }
-button, .play { background: #facc15 !important; color: #111827 !important; border: 3px solid #111827 !important; box-shadow: 4px 4px 0 #111827 !important; border-radius: 14px !important; font-weight: 900 !important; }
-button.ghost, .drawer a, .drawer button { background: #dbeafe !important; color: #111827 !important; }
-input { color: #111827 !important; }
-input::placeholder { color: #6b7280 !important; }
-.hamburger { background: #ffffff !important; border: 3px solid #111827 !important; box-shadow: 3px 3px 0 #111827 !important; }
-.hamburger span { background: #111827 !important; }
-.badge { background: #f9a8d4 !important; color: #111827 !important; border: 2px solid #111827; }
-#timerBox { background: #facc15 !important; border: 3px solid #111827; box-shadow: 4px 4px 0 #111827; }
-/* comic-ui-fix */
-body, main, .card, .game-card, .stat, .rank-row, .drawer { color: #111827 !important; }
-main p, main span, main div, main label, main h1, main h2, main h3, .drawer h2 { color: #111827 !important; }
-#table, #table .sname, #table .scards, #board, #board span { color: #ffffff !important; }
-#gameWrap { background: #fff7e0 !important; }
-.playerBox .pname, .playerBox .pinfo { color: #111827 !important; }
-a { color: #1d4ed8 !important; }
-.play, button, .drawer a { color: #111827 !important; }
-/* comic-ui-audit */
-main { max-width: 860px; }
-.card, .game-card { border-radius: 20px !important; }
-#table .seat .sname { color: #ffffff !important; text-shadow: 0 2px 8px #000 !important; }
-#table .seat .scards { color: #ffffff !important; }
-#board > span { color: #ffffff !important; }
-img { max-width: 100%; }
-</style>
-</head>
-<body>
-<header>
-<h1>ReyCode MiniGame</h1>
+<html lang="id"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1030"><title>Profil - ReyCode MiniGame</title>
+<link rel="stylesheet" href="/assets/theme.css"></head><body><div class="topbar">
+<img class="avatar" data-avatar alt="">
+<div class="who"><b data-username>Pemain</b>
+<div class="levelrow"><span data-level>Lv. 1</span><div class="xp"><i data-xp></i></div></div></div>
+<div class="coinpill"><span class="coin">R</span><span data-coins>0</span></div>
 <button class="hamburger" id="hamburgerBtn" aria-label="Menu"><span></span><span></span><span></span></button>
-</header>
-<div class="overlay" id="menuOverlay"></div>
-<aside class="drawer" id="menuDrawer">
-<h2>Menu</h2>
-<a href="/dashboard">Dashboard</a>
-<a href="/game">Game</a>
-<a href="/rank">Rank</a>
-<a href="/profile">Profile</a>
-<button id="logoutBtn">Keluar</button>
-</aside>
-<script>
-document.getElementById("hamburgerBtn").addEventListener("click", () => {
-    document.getElementById("menuDrawer").classList.add("open");
-    document.getElementById("menuOverlay").classList.add("open");
-});
-document.getElementById("menuOverlay").addEventListener("click", () => {
-    document.getElementById("menuDrawer").classList.remove("open");
-    document.getElementById("menuOverlay").classList.remove("open");
-});
-document.getElementById("logoutBtn").addEventListener("click", () => {
-    localStorage.removeItem("minigame_token");
-    localStorage.removeItem("minigame_username");
-    location.href = "/";
-});
-</script>
+</div><div class="overlay" id="menuOverlay"></div>
+<aside class="drawer" id="menuDrawer"><h2>Menu</h2>
+<a href="/dashboard">Beranda</a><a href="/game">Game</a><a href="/rank">Rank</a><a href="/profile">Profil</a>
+<button data-logout>Keluar</button></aside>
 <main>
 <div class="card">
-<img id="photoPreview" alt="Foto profile">
-<h2 id="usernameTitle">Profile</h2>
-<label>Username</label>
-<input id="username" disabled>
-<p class="lock">🔒 Username dikunci, tidak bisa diganti.</p>
-<label>Foto Profile</label>
-<input id="photoInput" type="file" accept="image/*">
-<label>Background</label>
-<input id="bgInput" type="file" accept="image/*">
-<button id="saveBtn">Simpan Profile</button>
-<p id="msg"></p>
+<div class="profilehead">
+<img class="avatar" id="photoPreview" data-avatar alt="">
+<h2 data-username>Pemain</h2>
+<p class="sub"><span data-level>Lv. 1</span> - <span data-coins>0</span> koin</p>
 </div>
+<div class="stats" style="margin-bottom:6px">
+<div class="stat"><b id="pRank">#-</b><span>Peringkat</span></div>
+<div class="stat"><b id="pBest">0</b><span>Skor Terbaik</span></div>
+<div class="stat"><b id="pTotal">0</b><span>Total Skor</span></div>
+<div class="stat"><b id="pPlayed">0</b><span>Kali Main</span></div>
+</div>
+<label class="flabel">Username (tidak bisa diganti)</label>
+<input id="username" disabled>
+<label class="flabel">Foto profil</label>
+<input id="photoInput" type="file" accept="image/*">
+<label class="flabel">Background halaman</label>
+<input id="bgInput" type="file" accept="image/*">
+<button class="btn wide" id="saveBtn">Simpan Profil</button>
+<div id="msg"></div>
+<button class="btn ghost wide" data-logout style="margin-top:8px">Keluar</button>
+</div>
+<div class="dailycard" data-daily><span class="coin">R</span>
+<div><h3>Koin Harian Gratis</h3><p data-daily-note>Memuat info koin harian...</p></div>
+<button class="btn" data-daily-btn disabled>Klaim</button></div>
 </main>
+<nav class="bottomnav">
+<a href="/dashboard" class=""><svg viewBox="0 0 24 24"><path d="M12 3l9 8h-3v9h-4v-6H10v6H6v-9H3z"/></svg>Beranda</a>
+<a href="/game" class=""><svg viewBox="0 0 24 24"><path d="M7 7h10a5 5 0 0 1 5 5v1a4 4 0 0 1-7 2.6L13.6 14H10.4L9 15.6A4 4 0 0 1 2 13v-1a5 5 0 0 1 5-5zm0 3v2H5v2h2v2h2v-2h2v-2H9v-2H7zm9.5.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm3 3a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"/></svg>Game</a>
+<a href="/rank" class=""><svg viewBox="0 0 24 24"><path d="M5 3h14v2h3v3a5 5 0 0 1-5 5h-.4A6 6 0 0 1 13 16.9V19h4v2H7v-2h4v-2.1A6 6 0 0 1 7.4 13H7a5 5 0 0 1-5-5V5h3V3zm14 4v4a3 3 0 0 0 3-3V7h-3zM5 7H2v1a3 3 0 0 0 3 3V7z"/></svg>Rank</a>
+<a href="/profile" class="active"><svg viewBox="0 0 24 24"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5zm0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5z"/></svg>Profil</a>
+</nav>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/assets/app.js"></script>
 <script>
-const token = localStorage.getItem("minigame_token");
-if (!token) location.href = "/";
-let photoData = "";
-let bgData = "";
-
-function readFile(input, done) {
-    const file = input.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => done(reader.result);
-    reader.readAsDataURL(file);
-}
-
-document.getElementById("photoInput").addEventListener("change", (e) => {
-    readFile(e.target, (data) => {
-        photoData = data;
-        document.getElementById("photoPreview").src = data;
-    });
+MG.initChrome();
+let photoData="",bgData="";
+function readFile(input,done){const file=input.files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>done(reader.result);reader.readAsDataURL(file);}
+document.getElementById("photoInput").addEventListener("change",(e)=>readFile(e.target,(d)=>{photoData=d;document.getElementById("photoPreview").src=d;}));
+document.getElementById("bgInput").addEventListener("change",(e)=>readFile(e.target,(d)=>{bgData=d;document.body.classList.add("has-user-bg");document.body.style.setProperty("--user-bg","url("+d+")");}));
+MG.requireLogin().then((data)=>{
+ document.getElementById("username").value=data.user.username;
+ document.getElementById("pRank").textContent="#"+data.rank;
+ document.getElementById("pBest").textContent=MG.fmt(data.user.bestScore);
+ document.getElementById("pTotal").textContent=MG.fmt(data.user.totalScore);
+ document.getElementById("pPlayed").textContent=MG.fmt(data.user.gamesPlayed);
+}).catch(()=>{});
+document.getElementById("saveBtn").addEventListener("click",async()=>{
+ const msg=document.getElementById("msg");msg.textContent="Menyimpan...";
+ try{
+  const res=await fetch("/api/profile",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+MG.token()},body:JSON.stringify({profilePhoto:photoData,background:bgData})});
+  const data=await res.json();
+  msg.textContent=data.ok?"Profil tersimpan.":(data.error||"Gagal menyimpan.");
+  if(data.ok)MG.toast("Profil tersimpan.");
+ }catch(err){msg.textContent=err.message;}
 });
-
-document.getElementById("bgInput").addEventListener("change", (e) => {
-    readFile(e.target, (data) => {
-        bgData = data;
-        document.body.style.backgroundImage = "url(" + data + ")";
-    });
-});
-
-fetch("/api/me", { headers: { Authorization: "Bearer " + token } })
-    .then((r) => r.json())
-    .then((data) => {
-        if (!data.ok) return location.href = "/";
-        document.getElementById("username").value = data.user.username;
-        document.getElementById("usernameTitle").textContent = data.user.username;
-        if (data.user.profilePhoto) document.getElementById("photoPreview").src = data.user.profilePhoto;
-        if (data.user.background) document.body.style.backgroundImage = "url(" + data.user.background + ")";
-    });
-
-document.getElementById("saveBtn").addEventListener("click", async () => {
-    const msg = document.getElementById("msg");
-    msg.textContent = "Menyimpan...";
-    try {
-        const res = await fetch("/api/profile", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-            body: JSON.stringify({ profilePhoto: photoData, background: bgData })
-        });
-        const data = await res.json();
-        msg.textContent = data.ok ? "Profile tersimpan." : (data.error || "Gagal menyimpan.");
-    } catch (err) {
-        msg.textContent = err.message;
-    }
-});
-</script>
-
-<script>
-(function () {
-    const bgToken = localStorage.getItem("minigame_token");
-    if (!bgToken) return;
-    fetch("/api/me", { headers: { Authorization: "Bearer " + bgToken } })
-        .then((r) => r.json())
-        .then((data) => {
-            if (data.ok && data.user.background) {
-                document.body.style.backgroundImage = "url(" + data.user.background + ")";
-                document.body.style.backgroundSize = "cover";
-                document.body.style.backgroundPosition = "center";
-                document.body.style.backgroundAttachment = "fixed";
-            }
-        })
-        .catch(() => {});
-})();
-</script>
-</body>
-</html>
+</script></body></html>

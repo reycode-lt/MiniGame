@@ -52,8 +52,6 @@ function saveUser(user) {
     return user;
 }
 
-app.use(express.static(path.join(__dirname, "public")));
-
 app.get("/", (req, res) => {
     res.sendFile(path.join(__dirname, "public", "index.html"));
 });
@@ -86,6 +84,8 @@ app.get(["/game/pool", "/8ballpool", "/join/8ballpool/:code"], (req, res) => {
     res.sendFile(path.join(__dirname, "public", "game", "pool.html"));
 });
 
+app.use(express.static(path.join(__dirname, "public")));
+
 
 
 
@@ -102,7 +102,72 @@ function hashPassword(password) {
     return crypto.createHash("sha256").update("reycode-minigame:" + password).digest("hex");
 }
 
+
+const START_COINS = 500;
+const DAILY_COINS = 100;
+const DAILY_THRESHOLD = 100;
+const BET_OPTIONS = [0, 10, 25, 50, 100];
+const AI_BET_OPTIONS = [0, 10, 25];
+const WIN_REWARD = { pool: 30, gaplek: 40 };
+const DAILY_REWARD_CAP = 300;
+
+function wibDateKey(now = new Date()) {
+    return new Date(now.getTime() + 7 * 3600000).toISOString().slice(0, 10);
+}
+
+function nextWibMidnight(now = new Date()) {
+    const wib = new Date(now.getTime() + 7 * 3600000);
+    wib.setUTCHours(24, 0, 0, 0);
+    return new Date(wib.getTime() - 7 * 3600000).toISOString();
+}
+
+function ensureCoins(user) {
+    let changed = false;
+    if (typeof user.coins !== "number" || !Number.isFinite(user.coins)) {
+        user.coins = START_COINS;
+        changed = true;
+    }
+    user.coins = Math.max(0, Math.floor(user.coins));
+    if (!user.coinDay || user.coinDay.date !== wibDateKey()) {
+        user.coinDay = { date: wibDateKey(), earned: 0, aiNet: 0, lastAward: {} };
+        changed = true;
+    }
+    return changed;
+}
+
+function dailyInfo(user) {
+    ensureCoins(user);
+    return {
+        amount: DAILY_COINS,
+        threshold: DAILY_THRESHOLD,
+        available: user.coins < DAILY_THRESHOLD && user.lastDailyClaim !== wibDateKey(),
+        nextAt: nextWibMidnight()
+    };
+}
+
+function awardReward(user, amount, game, cooldownSec) {
+    ensureCoins(user);
+    const now = Date.now();
+    const last = user.coinDay.lastAward[game] || 0;
+    if (cooldownSec && now - last < cooldownSec * 1000) return 0;
+    const room = Math.max(0, DAILY_REWARD_CAP - user.coinDay.earned);
+    const given = Math.max(0, Math.min(Math.floor(amount), room));
+    if (given > 0) {
+        user.coins += given;
+        user.coinDay.earned += given;
+        user.coinDay.lastAward[game] = now;
+    }
+    return given;
+}
+
+function authUser(req, db) {
+    const token = String(req.headers.authorization || "").replace("Bearer ", "");
+    if (!token) return null;
+    return db.users.find((u) => u.token === token) || null;
+}
+
 function publicUser(user) {
+    if (user && user.username) ensureCoins(user);
     user = user || {};
     return {
         username: user.username,
@@ -111,6 +176,8 @@ function publicUser(user) {
         gamesPlayed: user.gamesPlayed,
         wins: user.wins,
         lastPlayedAt: user.lastPlayedAt,
+        coins: user.coins || 0,
+        dailyClaim: user.username ? dailyInfo(user) : null,
         profilePhoto: user.profilePhoto || "",
         background: user.background || ""
     };
@@ -135,6 +202,8 @@ app.post("/api/register", (req, res) => {
         totalScore: existing?.totalScore || 0,
         gamesPlayed: existing?.gamesPlayed || 0,
         wins: existing?.wins || 0,
+        coins: typeof existing?.coins === "number" ? existing.coins : START_COINS,
+        lastDailyClaim: existing?.lastDailyClaim || "",
         lastPlayedAt: new Date().toISOString(),
         createdAt: existing?.createdAt || new Date().toISOString()
     });
@@ -149,6 +218,7 @@ app.post("/api/login", (req, res) => {
         return res.status(401).json({ ok: false, error: "Username atau password salah." });
     }
     user.token = crypto.randomBytes(24).toString("hex");
+    ensureCoins(user);
     saveUser(user);
     res.json({ ok: true, token: user.token, user: publicUser(user) });
 });
@@ -159,6 +229,7 @@ app.get("/api/me", (req, res) => {
     const db = readDb();
     const user = db.users.find((u) => u.token === token);
     if (!user) return res.status(401).json({ ok: false });
+    if (ensureCoins(user)) writeDb(db);
     const rank = db.users.filter((u) => u.bestScore > user.bestScore).length + 1;
     res.json({ ok: true, user: publicUser(user), rank });
 });
@@ -177,21 +248,102 @@ app.get("/api/pringkat", (req, res) => {
 
 app.post("/api/score", (req, res) => {
     const username = String(req.body.username || "").trim().slice(0, 24);
-    const score = Math.max(0, Math.floor(Number(req.body.score) || 0));
+    const score = Math.min(1000, Math.max(0, Math.floor(Number(req.body.score) || 0)));
     if (!username) return res.status(400).json({ ok: false, error: "username kosong" });
     const db = readDb();
     db.scores.push({ username, score, game: String(req.body.game || "ular"), createdAt: new Date().toISOString() });
     let user = db.users.find((u) => u.username === username);
     if (!user) {
-        user = { username, passwordHash: "", token: "", bestScore: 0, totalScore: 0, gamesPlayed: 0, wins: 0, lastPlayedAt: new Date().toISOString(), createdAt: new Date().toISOString() };
+        user = { username, passwordHash: "", token: "", bestScore: 0, totalScore: 0, gamesPlayed: 0, wins: 0, coins: START_COINS, lastPlayedAt: new Date().toISOString(), createdAt: new Date().toISOString() };
         db.users.push(user);
     }
+    ensureCoins(user);
     user.totalScore += score;
     user.gamesPlayed += 1;
     user.bestScore = Math.max(user.bestScore, score);
     user.lastPlayedAt = new Date().toISOString();
+    let coinsEarned = 0;
+    const auth = authUser(req, db);
+    if (auth && auth.username === username && score > 0) {
+        coinsEarned = awardReward(user, Math.min(50, Math.floor(score / 10)), "ular", 60);
+    }
     writeDb(db);
-    res.json({ ok: true, db: true, user: publicUser(user) });
+    res.json({ ok: true, db: true, coinsEarned, user: publicUser(user) });
+});
+
+app.post("/api/coins/daily", (req, res) => {
+    const db = readDb();
+    const user = authUser(req, db);
+    if (!user) return res.status(401).json({ ok: false, error: "Login dulu ya." });
+    ensureCoins(user);
+    if (user.coins >= DAILY_THRESHOLD) {
+        writeDb(db);
+        return res.status(400).json({ ok: false, error: "Koin kamu masih di atas " + DAILY_THRESHOLD + ", klaim harian muncul kalau koinmu di bawah itu." });
+    }
+    if (user.lastDailyClaim === wibDateKey()) {
+        writeDb(db);
+        return res.status(400).json({ ok: false, error: "Sudah klaim hari ini. Klaim lagi besok ya (WIB)." });
+    }
+    user.coins += DAILY_COINS;
+    user.lastDailyClaim = wibDateKey();
+    writeDb(db);
+    res.json({ ok: true, amount: DAILY_COINS, user: publicUser(user) });
+});
+
+const aiMatches = new Map();
+
+app.post("/api/coins/ai/start", (req, res) => {
+    const db = readDb();
+    const user = authUser(req, db);
+    if (!user) return res.status(401).json({ ok: false, error: "Login dulu ya." });
+    const game = req.body.game === "gaplek" ? "gaplek" : "pool";
+    const bet = Math.floor(Number(req.body.bet) || 0);
+    if (!AI_BET_OPTIONS.includes(bet)) return res.status(400).json({ ok: false, error: "Taruhan Vs AI maksimal 25 koin." });
+    ensureCoins(user);
+    if (bet > user.coins) return res.status(400).json({ ok: false, error: "Koin kamu tidak cukup buat taruhan itu." });
+    user.coins -= bet;
+    writeDb(db);
+    const matchId = crypto.randomBytes(12).toString("hex");
+    aiMatches.set(matchId, { username: user.username, game, bet, at: Date.now() });
+    res.json({ ok: true, matchId, bet, user: publicUser(user) });
+});
+
+app.post("/api/coins/ai/result", (req, res) => {
+    const db = readDb();
+    const user = authUser(req, db);
+    if (!user) return res.status(401).json({ ok: false, error: "Login dulu ya." });
+    const match = aiMatches.get(String(req.body.matchId || ""));
+    if (!match || match.username !== user.username) return res.status(400).json({ ok: false, error: "Match tidak ditemukan." });
+    aiMatches.delete(String(req.body.matchId || ""));
+    ensureCoins(user);
+    const result = ["win", "lose", "draw"].includes(req.body.result) ? req.body.result : "lose";
+    const tooFast = Date.now() - match.at < 20000;
+    let payout = 0;
+    let earned = 0;
+    if (result === "draw" || tooFast) {
+        payout = match.bet;
+        user.coins += payout;
+    } else if (result === "win") {
+        if (match.bet > 0) {
+            const profitRoom = Math.max(0, 200 - user.coinDay.aiNet);
+            const profit = Math.min(match.bet, profitRoom);
+            payout = match.bet + profit;
+            user.coinDay.aiNet += profit;
+            user.coins += payout;
+            earned = profit;
+        } else {
+            earned = awardReward(user, WIN_REWARD[match.game], match.game + "-ai", 60);
+            payout = earned;
+        }
+        user.wins = (user.wins || 0) + 1;
+    } else if (match.bet === 0) {
+        earned = awardReward(user, 5, match.game + "-ai-lose", 60);
+        payout = earned;
+    }
+    user.gamesPlayed = (user.gamesPlayed || 0) + 1;
+    user.lastPlayedAt = new Date().toISOString();
+    writeDb(db);
+    res.json({ ok: true, payout, earned, bet: match.bet, user: publicUser(user) });
 });
 
 const onlineUsers = new Map();
@@ -249,14 +401,124 @@ function poolRoomCode() {
     return Math.random().toString(36).slice(2, 8).toUpperCase();
 }
 
+function parseEntry(data) {
+    const obj = typeof data === "object" && data ? data : { username: data };
+    return {
+        username: String(obj.username || "Pemain").trim().slice(0, 24) || "Pemain",
+        token: String(obj.token || ""),
+        bet: BET_OPTIONS.includes(Math.floor(Number(obj.bet) || 0)) ? Math.floor(Number(obj.bet) || 0) : -1
+    };
+}
+
+function entryError(entry) {
+    if (entry.bet < 0) return "Pilihan taruhan tidak valid.";
+    if (entry.bet === 0) return "";
+    const db = readDb();
+    const user = db.users.find((u) => u.token && u.token === entry.token);
+    if (!user || user.username !== entry.username) return "Login dulu buat pasang taruhan koin.";
+    ensureCoins(user);
+    if (user.coins < entry.bet) return "Koin kamu tidak cukup buat taruhan " + entry.bet + ". Saldo kamu " + user.coins + " koin.";
+    return "";
+}
+
+function startMatch(room, game) {
+    if (room.started) return true;
+    const bet = room.bet || 0;
+    const db = readDb();
+    const debited = [];
+    for (const player of room.players) {
+        const user = db.users.find((u) => u.username === player.username);
+        if (!user) continue;
+        ensureCoins(user);
+        player.coins = user.coins;
+        if (bet > 0) {
+            if (!player.token || user.token !== player.token || user.coins < bet) {
+                debited.forEach((u) => { u.coins += bet; });
+                writeDb(db);
+                room.players.forEach((pl) => io.to(pl.id).emit((game === "gaplek" ? "gaple" : game) + "Error", "Ada pemain yang koinnya tidak cukup buat taruhan " + bet + ". Taruhan dibatalkan, koin kembali."));
+                return false;
+            }
+            user.coins -= bet;
+            player.coins = user.coins;
+            debited.push(user);
+        }
+    }
+    room.pot = bet * room.players.length;
+    room.started = true;
+    room.settled = false;
+    room.reports = {};
+    writeDb(db);
+    return true;
+}
+
+function settleMatch(room, game, winnerName) {
+    if (!room.started || room.settled) return;
+    room.settled = true;
+    if (room.reportTimer) clearTimeout(room.reportTimer);
+    const db = readDb();
+    const bet = room.bet || 0;
+    room.players.forEach((player) => {
+        const user = db.users.find((u) => u.username === player.username);
+        if (!user) return;
+        ensureCoins(user);
+        let earned = 0;
+        if (!winnerName) {
+            if (bet > 0) { user.coins += bet; earned = bet; }
+        } else if (player.username === winnerName) {
+            if (bet > 0) { user.coins += room.pot; earned = room.pot; }
+            else earned = awardReward(user, WIN_REWARD[game], game + "-online", 60);
+            user.wins = (user.wins || 0) + 1;
+        } else if (bet === 0) {
+            earned = awardReward(user, 5, game + "-online-lose", 60);
+        }
+        user.gamesPlayed = (user.gamesPlayed || 0) + 1;
+        user.lastPlayedAt = new Date().toISOString();
+        player.coins = user.coins;
+        player.earned = earned;
+    });
+    writeDb(db);
+    room.players.forEach((player) => {
+        io.to(player.id).emit("coinResult", {
+            game, winner: winnerName || "", bet, pot: room.pot || 0,
+            earned: player.earned || 0, coins: player.coins
+        });
+    });
+}
+
+function reportResult(socket, room, game, winnerName) {
+    if (!room || !room.started || room.settled) return;
+    const me = room.players.find((pl) => pl.id === socket.id);
+    if (!me) return;
+    const winner = String(winnerName || "").trim().slice(0, 24);
+    if (winner && !room.players.some((pl) => pl.username === winner)) return;
+    room.reports[me.username] = winner;
+    const reports = Object.values(room.reports);
+    const agreed = reports.find((w) => reports.filter((x) => x === w).length >= 2);
+    if (agreed !== undefined || reports.length >= room.players.length) {
+        settleMatch(room, game, agreed !== undefined ? agreed : reports[0]);
+        return;
+    }
+    if (!room.reportTimer) {
+        room.reportTimer = setTimeout(() => {
+            const first = Object.values(room.reports || {})[0];
+            settleMatch(room, game, first || "");
+        }, 45000);
+    }
+}
+
 function poolStart(room) {
+    if (!startMatch(room, "pool")) return false;
     room.players.forEach((player, index) => {
         io.to(player.id).emit("poolStart", {
             room: room.code,
             you: index,
-            players: room.players.map((p) => p.username)
+            players: room.players.map((p) => p.username),
+            bet: room.bet || 0,
+            pot: room.pot || 0,
+            coins: player.coins
         });
     });
+    return true;
 }
 
 
@@ -264,13 +526,18 @@ const gapleQueue = [];
 const gapleRooms = new Map();
 
 function gapleStart(room) {
+    if (!startMatch(room, "gaplek")) return false;
     room.players.forEach((player, index) => {
         io.to(player.id).emit("gapleStart", {
             room: room.code,
             you: index,
-            players: room.players.map((p) => p.username)
+            players: room.players.map((p) => p.username),
+            bet: room.bet || 0,
+            pot: room.pot || 0,
+            coins: player.coins
         });
     });
+    return true;
 }
 
 io.on("connection", (socket) => {
@@ -280,6 +547,7 @@ io.on("connection", (socket) => {
         onlineUsers.set(socket.id, name);
         const user = findUser(name);
         if (user) {
+            ensureCoins(user);
             user.lastSeenAt = new Date().toISOString();
             saveUser(user);
         }
@@ -302,53 +570,59 @@ io.on("connection", (socket) => {
     });
 
 
-    socket.on("poolQueue", (username) => {
-        const name = String(username || "Pemain").trim().slice(0, 24) || "Pemain";
-        const waiting = poolQueue.find((p) => p.id !== socket.id);
+    socket.on("poolQueue", (data) => {
+        const entry = parseEntry(data);
+        const err = entryError(entry);
+        if (err) return socket.emit("poolError", err);
+        const waiting = poolQueue.find((p) => p.id !== socket.id && p.bet === entry.bet && p.username !== entry.username);
         if (!waiting) {
-            if (!poolQueue.some((p) => p.id === socket.id)) poolQueue.push({ id: socket.id, username: name });
-            socket.emit("poolWaiting");
+            if (!poolQueue.some((p) => p.id === socket.id)) poolQueue.push({ id: socket.id, ...entry });
+            socket.emit("poolWaiting", { bet: entry.bet });
             return;
         }
         poolQueue.splice(poolQueue.indexOf(waiting), 1);
-        const room = { code: poolRoomCode(), players: [waiting, { id: socket.id, username: name }] };
+        const room = { code: poolRoomCode(), bet: entry.bet, players: [waiting, { id: socket.id, ...entry }] };
         poolRooms.set(room.code, room);
         socket.data.poolRoom = room.code;
         const other = io.sockets.sockets.get(waiting.id);
         if (other) other.data.poolRoom = room.code;
-        poolStart(room);
+        if (!poolStart(room)) poolRooms.delete(room.code);
     });
 
-    socket.on("poolCreate", (username) => {
-        const name = String(username || "Pemain").trim().slice(0, 24) || "Pemain";
-        const room = { code: poolRoomCode(), players: [{ id: socket.id, username: name }] };
+    socket.on("poolCreate", (data) => {
+        const entry = parseEntry(data);
+        const err = entryError(entry);
+        if (err) return socket.emit("poolError", err);
+        const room = { code: poolRoomCode(), bet: entry.bet, players: [{ id: socket.id, ...entry }] };
         poolRooms.set(room.code, room);
         socket.data.poolRoom = room.code;
-        socket.emit("poolRoom", { code: room.code });
+        socket.emit("poolRoom", { code: room.code, bet: room.bet });
     });
 
     socket.on("poolJoin", (data) => {
         const code = String(data?.code || "").trim().toUpperCase();
-        const name = String(data?.username || "Pemain").trim().slice(0, 24) || "Pemain";
+        const entry = parseEntry(data);
         const room = poolRooms.get(code);
         if (!room) return socket.emit("poolError", "Kode ruangan tidak ditemukan.");
         if (room.players.length >= 2) return socket.emit("poolError", "Ruangan sudah penuh.");
         if (room.players[0].id === socket.id) return socket.emit("poolError", "Itu ruangan kamu sendiri.");
-        room.players.push({ id: socket.id, username: name });
+        if (room.players.some((pl) => pl.username === entry.username)) return socket.emit("poolError", "Kamu sudah di ruangan ini.");
+        if ((room.bet || 0) !== entry.bet) return socket.emit("poolError", "Taruhan ruangan ini " + (room.bet || 0) + " koin. Pilih taruhan " + (room.bet || 0) + " dulu, terus gabung lagi.");
+        const err = entryError(entry);
+        if (err) return socket.emit("poolError", err);
+        room.players.push({ id: socket.id, ...entry });
         socket.data.poolRoom = room.code;
-        poolStart(room);
+        if (!poolStart(room)) {
+            room.players.pop();
+            socket.data.poolRoom = null;
+        }
+    });
+
+    socket.on("poolResult", (data) => {
+        reportResult(socket, poolRooms.get(socket.data.poolRoom), "pool", data?.winner);
     });
 
     socket.on("poolShot", (shot) => {
-        const gapleQueueIndex = gapleQueue.findIndex((p) => p.id === socket.id);
-        if (gapleQueueIndex >= 0) gapleQueue.splice(gapleQueueIndex, 1);
-        const gapleRoom = gapleRooms.get(socket.data.gapleRoom);
-        if (gapleRoom) {
-            gapleRoom.players.forEach((player) => {
-                if (player.id !== socket.id) io.to(player.id).emit("gapleLeft");
-            });
-            gapleRooms.delete(gapleRoom.code);
-        }
         const room = poolRooms.get(socket.data.poolRoom);
         if (!room) return;
         room.players.forEach((player) => {
@@ -357,15 +631,6 @@ io.on("connection", (socket) => {
     });
 
     socket.on("poolState", (state) => {
-        const gapleQueueIndex = gapleQueue.findIndex((p) => p.id === socket.id);
-        if (gapleQueueIndex >= 0) gapleQueue.splice(gapleQueueIndex, 1);
-        const gapleRoom = gapleRooms.get(socket.data.gapleRoom);
-        if (gapleRoom) {
-            gapleRoom.players.forEach((player) => {
-                if (player.id !== socket.id) io.to(player.id).emit("gapleLeft");
-            });
-            gapleRooms.delete(gapleRoom.code);
-        }
         const room = poolRooms.get(socket.data.poolRoom);
         if (!room) return;
         room.players.forEach((player) => {
@@ -374,47 +639,67 @@ io.on("connection", (socket) => {
     });
 
 
-    socket.on("gapleQueue", (username) => {
-        const name = String(username || "Pemain").trim().slice(0, 24) || "Pemain";
-        if (!gapleQueue.some((p) => p.id === socket.id)) gapleQueue.push({ id: socket.id, username: name });
-        socket.emit("gapleWaiting", { count: gapleQueue.length });
-        gapleQueue.forEach((p) => io.to(p.id).emit("gapleWaiting", { count: gapleQueue.length }));
-        if (gapleQueue.length < 5) return;
-        const players = gapleQueue.splice(0, 5);
-        const room = { code: poolRoomCode(), players };
+    socket.on("gapleQueue", (data) => {
+        const entry = parseEntry(data);
+        const err = entryError(entry);
+        if (err) return socket.emit("gapleError", err);
+        if (!gapleQueue.some((p) => p.id === socket.id)) gapleQueue.push({ id: socket.id, ...entry });
+        const sameBet = gapleQueue.filter((p) => p.bet === entry.bet);
+        sameBet.forEach((p) => io.to(p.id).emit("gapleWaiting", { count: sameBet.length, bet: entry.bet }));
+        const unique = [];
+        const seen = new Set();
+        for (const p of sameBet) {
+            if (seen.has(p.username)) continue;
+            seen.add(p.username);
+            unique.push(p);
+        }
+        if (unique.length < 5) return;
+        const chosen = unique.slice(0, 5);
+        chosen.forEach((p) => gapleQueue.splice(gapleQueue.indexOf(p), 1));
+        const room = { code: poolRoomCode(), bet: entry.bet, players: chosen };
         gapleRooms.set(room.code, room);
-        players.forEach((player) => {
+        chosen.forEach((player) => {
             const member = io.sockets.sockets.get(player.id);
             if (member) member.data.gapleRoom = room.code;
         });
-        gapleStart(room);
+        if (!gapleStart(room)) gapleRooms.delete(room.code);
     });
 
-    socket.on("gapleCreate", (username) => {
-        const name = String(username || "Pemain").trim().slice(0, 24) || "Pemain";
-        const room = { code: poolRoomCode(), players: [{ id: socket.id, username: name }] };
+    socket.on("gapleCreate", (data) => {
+        const entry = parseEntry(data);
+        const err = entryError(entry);
+        if (err) return socket.emit("gapleError", err);
+        const room = { code: poolRoomCode(), bet: entry.bet, players: [{ id: socket.id, ...entry }] };
         gapleRooms.set(room.code, room);
         socket.data.gapleRoom = room.code;
-        socket.emit("gapleRoom", { code: room.code });
+        socket.emit("gapleRoom", { code: room.code, bet: room.bet });
     });
 
     socket.on("gapleJoin", (data) => {
         const code = String(data?.code || "").trim().toUpperCase();
-        const name = String(data?.username || "Pemain").trim().slice(0, 24) || "Pemain";
+        const entry = parseEntry(data);
         const room = gapleRooms.get(code);
         if (!room) return socket.emit("gapleError", "Kode ruangan tidak ditemukan.");
+        if (room.started) return socket.emit("gapleError", "Permainan sudah mulai.");
         if (room.players.length >= 5) return socket.emit("gapleError", "Ruangan sudah penuh 5 pemain.");
-        if (room.players.some((p) => p.id === socket.id)) return socket.emit("gapleError", "Kamu sudah di ruangan ini.");
-        room.players.push({ id: socket.id, username: name });
+        if (room.players.some((p) => p.id === socket.id || p.username === entry.username)) return socket.emit("gapleError", "Kamu sudah di ruangan ini.");
+        if ((room.bet || 0) !== entry.bet) return socket.emit("gapleError", "Taruhan ruangan ini " + (room.bet || 0) + " koin. Pilih taruhan " + (room.bet || 0) + " dulu, terus gabung lagi.");
+        const err = entryError(entry);
+        if (err) return socket.emit("gapleError", err);
+        room.players.push({ id: socket.id, ...entry });
         socket.data.gapleRoom = room.code;
-        room.players.forEach((player) => io.to(player.id).emit("gapleRoomPlayers", { code: room.code, players: room.players.map((p) => p.username) }));
-        if (room.players.length >= 5) gapleStart(room);
+        room.players.forEach((player) => io.to(player.id).emit("gapleRoomPlayers", { code: room.code, bet: room.bet || 0, players: room.players.map((p) => p.username) }));
+        if (room.players.length >= 5 && !gapleStart(room)) gapleRooms.delete(room.code);
     });
 
     socket.on("gapleBegin", () => {
         const room = gapleRooms.get(socket.data.gapleRoom);
         if (!room || room.players[0].id !== socket.id || room.players.length < 2) return;
-        gapleStart(room);
+        if (!gapleStart(room)) gapleRooms.delete(room.code);
+    });
+
+    socket.on("gapleResult", (data) => {
+        reportResult(socket, gapleRooms.get(socket.data.gapleRoom), "gaplek", data?.winner);
     });
 
     socket.on("gapleMove", (move) => {
@@ -447,15 +732,6 @@ io.on("connection", (socket) => {
         broadcastOnline();
         const queueIndex = poolQueue.findIndex((p) => p.id === socket.id);
         if (queueIndex >= 0) poolQueue.splice(queueIndex, 1);
-        const gapleQueueIndex = gapleQueue.findIndex((p) => p.id === socket.id);
-        if (gapleQueueIndex >= 0) gapleQueue.splice(gapleQueueIndex, 1);
-        const gapleRoom = gapleRooms.get(socket.data.gapleRoom);
-        if (gapleRoom) {
-            gapleRoom.players.forEach((player) => {
-                if (player.id !== socket.id) io.to(player.id).emit("gapleLeft");
-            });
-            gapleRooms.delete(gapleRoom.code);
-        }
         const room = poolRooms.get(socket.data.poolRoom);
         if (room) {
             room.players.forEach((player) => {

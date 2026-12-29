@@ -66,6 +66,30 @@ main { max-width: 860px; }
 #board > span { color: #ffffff !important; }
 img { max-width: 100%; }
 </style>
+<link rel="stylesheet" href="/assets/theme.css">
+<style>
+body{background:radial-gradient(900px 500px at 85% -5%,rgba(0,180,190,.28),transparent 60%),radial-gradient(800px 600px at -10% 100%,rgba(130,40,180,.35),transparent 60%),linear-gradient(180deg,#10143a,#0d1030 45%,#1b0f3d) !important;color:#fff !important}
+header{background:rgba(20,25,66,.95) !important;border:0 !important;border-bottom:2px solid #39417e !important;box-shadow:none !important;color:#fff !important}
+header h1{color:#fff !important}
+.card,#modeCard{background:#1a2048 !important;border:2px solid #39417e !important;box-shadow:0 14px 30px rgba(0,0,0,.42) !important;color:#fff !important}
+#gameWrap,#tableWrap{background:transparent !important;border:0 !important;box-shadow:none !important}
+button,.play{background:linear-gradient(180deg,#ffd94d,#ffb300) !important;color:#5c3800 !important;border:0 !important;border-bottom:4px solid #c97b00 !important;border-radius:14px !important;font-weight:1000 !important;box-shadow:none !important}
+button.ghost{background:#232a5c !important;color:#fff !important;border:2px solid #39417e !important}
+input{background:#12173f !important;color:#fff !important;border:2px solid #39417e !important}
+input::placeholder{color:#8b93bd !important}
+.drawer{background:#171d4d !important;border-left:2px solid #39417e !important;color:#fff !important}
+.drawer a,.drawer button{background:#232a5c !important;color:#fff !important;border:2px solid #39417e !important}
+.hamburger{background:#232a5c !important;border:2px solid #39417e !important;box-shadow:none !important}
+.hamburger span{background:#fff !important}
+main p,main span,main label{color:inherit}
+#status,#turnText{color:#e6e9ff !important}
+.playerBox{background:#1a2048 !important;border:2px solid #39417e !important;color:#fff !important}
+.playerBox .pname,.playerBox .pinfo,.playerBox .pgroup{color:#fff !important}
+.betbox{margin:14px 0;padding:14px;border:2px solid #39417e;border-radius:16px;background:#12173f}
+.betbox b{color:#ffc21f}
+.betnote{color:#aeb6dd;font-size:13px;line-height:1.5;margin-top:6px}
+.coinline{display:flex;align-items:center;gap:8px;font-weight:1000;margin-bottom:8px}
+</style>
 </head>
 <body>
 <header>
@@ -99,7 +123,8 @@ document.getElementById("logoutBtn").addEventListener("click", () => {
 <main>
 <div class="card">
 <h2>Ular Multiplayer</h2>
-<p>Makan apel merah, kumpulkan skor, jangan nabrak badan sendiri.</p>
+<p>Makan apel merah, kumpulkan skor, jangan nabrak badan sendiri. Skor jadi koin: 10 skor = 1 koin, maksimal 50 koin sekali main.</p>
+<p style="font-weight:1000;margin-top:8px;"><span class="coin" style="display:inline-grid;vertical-align:middle;">R</span> Koin kamu: <span data-coins>0</span> <span id="coinNote" style="color:#5ff2b6;"></span></p>
 <p id="playerName" style="font-weight:bold;margin:10px 0;"></p>
 <canvas id="game" width="600" height="600"></canvas>
 <div id="scoreList"></div>
@@ -129,6 +154,7 @@ let lastScore = 0;
 
 myName = savedName || "Pemain";
 document.getElementById("playerName").textContent = "Main sebagai " + myName;
+fetch("/api/me", { headers: { Authorization: "Bearer " + (localStorage.getItem("minigame_token") || "") } }).then((r) => r.json()).then((d) => { if (d.ok) document.querySelectorAll("[data-coins]").forEach((el) => { el.textContent = Number(d.user.coins).toLocaleString("id-ID"); }); }).catch(() => {});
 socket.on("connect", () => {
     socket.emit("join", myName);
 });
@@ -202,8 +228,13 @@ socket.on("state", (state) => {
     if (me && me.score < lastScore && lastScore > 0) {
         fetch("/api/score", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", Authorization: "Bearer " + (localStorage.getItem("minigame_token") || "") },
             body: JSON.stringify({ username: myName, score: lastScore, game: "ular" })
+        }).then((r) => r.json()).then((d) => {
+            if (d.ok) {
+                document.querySelectorAll("[data-coins]").forEach((el) => { el.textContent = Number(d.user.coins).toLocaleString("id-ID"); });
+                if (d.coinsEarned > 0) document.getElementById("coinNote").textContent = "+" + d.coinsEarned + " koin dari skor tadi.";
+            }
         }).catch(() => {});
     }
     if (me) lastScore = me.score;
