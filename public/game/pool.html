@@ -109,6 +109,18 @@ canvas { border: 4px solid #d4af37 !important; box-shadow: 0 0 0 6px #134e4a, 0 
 #powerCol { background: rgba(15,23,42,.88) !important; border: 3px solid #d4af37 !important; border-radius: 999px !important; color: #fff !important; }
 #powerCol span { color: #fff !important; }
 #power { accent-color: #facc15; }
+
+.ingameTitle{font-weight:1000;color:#ffc21f;margin:14px 0 2px}
+#betSwapBox{display:none;background:#12173f;border:2px solid #39417e;border-radius:16px;padding:12px}
+#betSwapBox .betrow{display:flex;flex-wrap:wrap;gap:8px}
+.swapchip{flex:1 1 auto;padding:10px 8px !important}
+.swapchip.active{outline:3px solid #fff;outline-offset:2px}
+.swapchip:disabled{opacity:.35}
+#gameNotice{position:fixed;left:50%;bottom:18px;transform:translateX(-50%) translateY(20px);background:#171d4d;color:#fff;border:2px solid #ffc21f;border-radius:16px;padding:12px 16px;font-weight:800;z-index:90;max-width:min(92vw,480px);text-align:center;opacity:0;pointer-events:none;transition:.25s;box-shadow:0 14px 30px rgba(0,0,0,.5)}
+#gameNotice.show{opacity:1;transform:translateX(-50%) translateY(0)}
+#betProposalBanner{display:none;background:#12173f;border:2px solid #ffc21f;border-radius:16px;padding:14px;margin:12px 0;color:#fff;font-weight:800}
+#betProposalBanner .row{display:flex;gap:10px;margin-top:10px}
+#betProposalBanner button{flex:1;padding:12px}
 </style>
 <link rel="stylesheet" href="/assets/theme.css">
 <style>
@@ -156,7 +168,23 @@ main p,main span,main label{color:inherit}
 <a href="/game">Game</a>
 <a href="/rank">Rank</a>
 <a href="/profile">Profile</a>
-<button id="logoutBtn">Keluar</button>
+<p class="ingameTitle">Di Dalam Game</p>
+<button id="standBtn" type="button">Berdiri (Nonton)</button>
+<button id="betSwapBtn" type="button">Tukar Taruhan</button>
+<div id="betSwapBox">
+<p style="font-weight:800;color:#fff;margin-bottom:8px;">Taruhan match berikutnya</p>
+<div class="betrow">
+<button type="button" class="swapchip active" data-swapbet="0">Tanpa</button>
+<button type="button" class="swapchip" data-swapbet="10">10</button>
+<button type="button" class="swapchip" data-swapbet="25">25</button>
+<button type="button" class="swapchip" data-swapbet="50">50</button>
+<button type="button" class="swapchip" data-swapbet="100">100</button>
+</div>
+<button id="betSwapSend" type="button" style="width:100%;margin-top:10px;padding:12px;">Kirim Usulan</button>
+<p style="color:#aeb6dd;font-size:12px;line-height:1.5;margin-top:8px;">Pot match yang sedang jalan tidak berubah. Lawan harus setuju dulu.</p>
+</div>
+<button id="leaveMatchBtn" type="button">Keluar Match</button>
+<button id="logoutBtn">Keluar Akun</button>
 </aside>
 <main>
 <div class="card" id="modeCard">
@@ -188,6 +216,9 @@ main p,main span,main label{color:inherit}
 </div>
 <div class="card" id="tableWrap">
 <div id="playersBar"></div>
+<div id="betProposalBanner"><span id="betProposalText"></span><div class="row"><button id="betAcceptBtn" type="button">Setuju</button><button id="betRejectBtn" type="button" class="ghost">Tolak</button></div></div>
+<div id="gameNotice"></div>
+
 <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
 <p id="turnText" style="font-weight:700;margin:12px 0;"></p>
 <button id="settingsBtn" aria-label="Pengaturan" style="width:44px;height:44px;border-radius:14px;padding:0;font-size:20px;flex:0 0 auto;">Atur</button>
@@ -351,7 +382,7 @@ function renderPlayers() {
         const ballsText = groups[i] ? (mine.length ? "masukin bola ini" : "masukin bola 8") : "";
         const groupBalls = groups[i] ? balls.filter((b) => groupOf(b.n) === groups[i]) : [];
         const tray = groupBalls.length ? "<div class='ballTray'>" + groupBalls.map((b) => "<span class='ballChip" + (b.out ? "" : " remaining") + (b.n > 8 ? " stripe" : "") + "' style='--c:" + colors[b.n - 1] + ";background:" + colors[b.n - 1] + ";'>" + b.n + "</span>").join("") + (mine.length === 0 ? "<span class='ballChip' style='background:#111827;color:#fff;'>8</span>" : "") + "</div>" : "";
-        return "<div class='playerBox" + (turn === i && !gameOver ? " active" : "") + "'><img src='" + photo + "' alt=''><div style='min-width:0;'><div class='pname'>" + players[i] + "</div><div class='pgroup'>" + group + (ballsText ? " · " + ballsText : "") + "</div>" + tray + "</div></div>";
+        return "<div class='playerBox" + (turn === i && !gameOver ? " active" : "") + "'><img src='" + photo + "' alt=''><div style='min-width:0;'><div class='pname'>" + players[i] + (leftSet.has(players[i]) ? " (Keluar)" : standingSet.has(players[i]) ? " (Nonton)" : "") + "</div><div class='pgroup'>" + group + (ballsText ? " · " + ballsText : "") + "</div>" + tray + "</div></div>";
     }).join("<div id='timerBox'><small>WAKTU</small><span id='timerText'>60</span></div>");
 }
 
@@ -365,6 +396,7 @@ function startTurnTimer() {
         if (left <= 0 && !moving && !gameOver) {
             clearInterval(timerInterval);
             turn = 1 - turn;
+            applyStandingTurn();
             updateTurn("Waktu habis.");
             if (mode === "online") socket.emit("poolState", { balls, turn, groups, gameOver });
             maybeAi();
@@ -383,6 +415,10 @@ async function goLandscape() {
 
 function startGame(newMode, names, index) {
     goLandscape();
+    standingSet = new Set();
+    leftSet = new Set();
+    iAmStanding = false;
+    refreshStandBtn();
     mode = newMode;
     players = names;
     myIndex = index;
@@ -406,8 +442,15 @@ function startGame(newMode, names, index) {
 }
 
 function myTurn() {
+    if (typeof iAmStanding !== "undefined" && iAmStanding) return false;
+    if (typeof leftSet !== "undefined" && leftSet.has(myName)) return false;
     if (mode === "ai") return turn === 0;
     return turn === myIndex;
+}
+function applyStandingTurn() {
+    if (typeof standingSet === "undefined") return;
+    const out = (i) => standingSet.has(players[i]) || leftSet.has(players[i]);
+    if (out(turn) && !out(1 - turn)) turn = 1 - turn;
 }
 
 function updateTurn(extra) {
@@ -669,6 +712,7 @@ function finishShot() {
         keep = false;
     }
     if (!keep) turn = 1 - turn;
+    applyStandingTurn();
     updateTurn(cuePocketed ? "Bola putih masuk." : (opponentPocketed ? "Bola lawan masuk, jadi milik lawan." : ""));
     draw();
     if (mode === "online" && shooter === myIndex) socket.emit("poolState", { balls, turn, groups, gameOver });
@@ -676,6 +720,7 @@ function finishShot() {
 }
 
 function maybeAi() {
+    if (mode === "ai" && iAmStanding && turn === 0 && !gameOver && !moving) { turn = 1; updateTurn("Kamu nonton, AI lanjut main."); }
     if (mode !== "ai" || turn !== 1 || gameOver || moving) return;
     setTimeout(() => {
         const cue = balls[0];
@@ -878,6 +923,133 @@ socket.on("poolLeft", () => {
         })
         .catch(() => {});
 })();
+
+function onStandingChanged() {
+    if (gameOver) return;
+    const before = turn;
+    applyStandingTurn();
+    renderPlayers();
+    draw();
+    if (turn !== before) {
+        updateTurn(players[before] + " berdiri nonton, giliran dilewati.");
+        if (mode === "online") socket.emit("poolState", { balls, turn, groups, gameOver });
+        maybeAi();
+    }
+}
+function onPlayerLeft(username) {
+    renderPlayers();
+    draw();
+}
+const GAME_KIND = "pool";
+const GAME_PREFIX = "pool";
+let standingSet = new Set();
+let leftSet = new Set();
+let iAmStanding = false;
+let swapBet = 0;
+let noticeTimer = null;
+function showNotice(text) {
+    const el = document.getElementById("gameNotice");
+    el.textContent = text;
+    el.classList.add("show");
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => el.classList.remove("show"), 4500);
+}
+function closeDrawer() {
+    document.getElementById("menuDrawer").classList.remove("open");
+    document.getElementById("menuOverlay").classList.remove("open");
+}
+function inMatch() { return (mode === "ai" || mode === "online") && !gameOver; }
+function syncSwapChips() {
+    document.querySelectorAll(".swapchip").forEach((chip) => {
+        chip.disabled = mode === "ai" && Number(chip.dataset.swapbet) > 25;
+        chip.classList.toggle("active", Number(chip.dataset.swapbet) === swapBet);
+    });
+}
+function applyNextBet(bet) {
+    selectedBet = bet;
+    swapBet = bet;
+    document.querySelectorAll(".betchip").forEach((c) => c.classList.toggle("active", Number(c.dataset.bet) === bet));
+    syncSwapChips();
+}
+function refreshStandBtn() {
+    document.getElementById("standBtn").textContent = iAmStanding ? "Duduk Lagi" : "Berdiri (Nonton)";
+}
+document.getElementById("standBtn").addEventListener("click", () => {
+    if (!inMatch()) { showNotice("Masuk match dulu yaa, baru bisa berdiri nonton."); return; }
+    iAmStanding = !iAmStanding;
+    if (iAmStanding) standingSet.add(myName); else standingSet.delete(myName);
+    refreshStandBtn();
+    closeDrawer();
+    showNotice(iAmStanding ? "Kamu berdiri, jadi penonton. Giliranmu dilewati, taruhan tetap di pot." : "Kamu duduk lagi, ikut main lagi.");
+    if (mode === "online") socket.emit(GAME_PREFIX + "Stand", { standing: iAmStanding });
+    onStandingChanged();
+});
+document.getElementById("betSwapBtn").addEventListener("click", () => {
+    const box = document.getElementById("betSwapBox");
+    box.style.display = box.style.display === "block" ? "none" : "block";
+    syncSwapChips();
+});
+document.querySelectorAll(".swapchip").forEach((chip) => chip.addEventListener("click", () => {
+    swapBet = Number(chip.dataset.swapbet) || 0;
+    syncSwapChips();
+}));
+document.getElementById("betSwapSend").addEventListener("click", () => {
+    const bet = mode === "ai" ? Math.min(swapBet, 25) : swapBet;
+    closeDrawer();
+    if (mode === "online" && inMatch()) {
+        socket.emit(GAME_PREFIX + "BetProposal", { bet });
+        showNotice("Usulan taruhan " + bet + " koin buat match berikutnya dikirim, tunggu lawan setuju yaa.");
+    } else {
+        applyNextBet(bet);
+        showNotice("Taruhan match berikutnya: " + bet + " koin.");
+    }
+});
+document.getElementById("leaveMatchBtn").addEventListener("click", () => {
+    if (!inMatch()) { location.href = "/game"; return; }
+    if (!confirm("Keluar match? Taruhan yang sudah terpasang hangus ke lawan/pot.")) return;
+    closeDrawer();
+    if (mode === "online") socket.emit(GAME_PREFIX + "Leave");
+    if (mode === "ai") finishAiBet(GAME_KIND, "lose");
+    gameOver = true;
+    setTimeout(() => { location.href = "/game"; }, 350);
+});
+socket.on("standUpdate", (data) => {
+    standingSet = new Set(data.standingList || []);
+    leftSet = new Set(data.leftList || []);
+    iAmStanding = standingSet.has(myName);
+    refreshStandBtn();
+    showNotice(data.username === myName ? (data.standing ? "Kamu berdiri, jadi penonton." : "Kamu duduk lagi.") : (data.username + (data.standing ? " berdiri, jadi penonton." : " duduk lagi.")));
+    onStandingChanged();
+});
+socket.on("playerLeft", (data) => {
+    leftSet = new Set(data.leftList || []);
+    standingSet = new Set(data.standingList || []);
+    if (data.username !== myName) showNotice(data.username + " keluar match. Taruhannya hangus ke pot.");
+    onPlayerLeft(data.username);
+});
+socket.on("betProposal", (data) => {
+    if (data.from === myName) return;
+    document.getElementById("betProposalText").textContent = data.from + " usul taruhan match berikutnya " + data.bet + " koin. Setuju?";
+    document.getElementById("betProposalBanner").style.display = "block";
+});
+document.getElementById("betAcceptBtn").addEventListener("click", () => {
+    document.getElementById("betProposalBanner").style.display = "none";
+    socket.emit(GAME_PREFIX + "BetResponse", { accept: true });
+});
+document.getElementById("betRejectBtn").addEventListener("click", () => {
+    document.getElementById("betProposalBanner").style.display = "none";
+    socket.emit(GAME_PREFIX + "BetResponse", { accept: false });
+});
+socket.on("betAgreed", (data) => {
+    document.getElementById("betProposalBanner").style.display = "none";
+    applyNextBet(data.bet);
+    showNotice("Sepakat! Taruhan match berikutnya/rematch: " + data.bet + " koin. Pot match ini tidak berubah.");
+});
+socket.on("betRejected", (data) => {
+    document.getElementById("betProposalBanner").style.display = "none";
+    showNotice("Usulan taruhan " + data.bet + " koin ditolak " + data.by + ".");
+});
+socket.on("coinBalance", (data) => { if (typeof data.coins === "number") showCoins(data.coins); });
 </script>
 </body>
 </html>

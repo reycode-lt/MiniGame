@@ -113,6 +113,18 @@ img { max-width: 100%; }
 .pip { background: #111827 !important; }
 #board .domino { background: linear-gradient(180deg, #fffbeb, #fde68a) !important; }
 .seat img { border-color: #facc15 !important; }
+
+.ingameTitle{font-weight:1000;color:#ffc21f;margin:14px 0 2px}
+#betSwapBox{display:none;background:#12173f;border:2px solid #39417e;border-radius:16px;padding:12px}
+#betSwapBox .betrow{display:flex;flex-wrap:wrap;gap:8px}
+.swapchip{flex:1 1 auto;padding:10px 8px !important}
+.swapchip.active{outline:3px solid #fff;outline-offset:2px}
+.swapchip:disabled{opacity:.35}
+#gameNotice{position:fixed;left:50%;bottom:18px;transform:translateX(-50%) translateY(20px);background:#171d4d;color:#fff;border:2px solid #ffc21f;border-radius:16px;padding:12px 16px;font-weight:800;z-index:90;max-width:min(92vw,480px);text-align:center;opacity:0;pointer-events:none;transition:.25s;box-shadow:0 14px 30px rgba(0,0,0,.5)}
+#gameNotice.show{opacity:1;transform:translateX(-50%) translateY(0)}
+#betProposalBanner{display:none;background:#12173f;border:2px solid #ffc21f;border-radius:16px;padding:14px;margin:12px 0;color:#fff;font-weight:800}
+#betProposalBanner .row{display:flex;gap:10px;margin-top:10px}
+#betProposalBanner button{flex:1;padding:12px}
 </style>
 <link rel="stylesheet" href="/assets/theme.css">
 <style>
@@ -160,7 +172,23 @@ main p,main span,main label{color:inherit}
 <a href="/game">Game</a>
 <a href="/rank">Rank</a>
 <a href="/profile">Profile</a>
-<button id="logoutBtn">Keluar</button>
+<p class="ingameTitle">Di Dalam Game</p>
+<button id="standBtn" type="button">Berdiri (Nonton)</button>
+<button id="betSwapBtn" type="button">Tukar Taruhan</button>
+<div id="betSwapBox">
+<p style="font-weight:800;color:#fff;margin-bottom:8px;">Taruhan match berikutnya</p>
+<div class="betrow">
+<button type="button" class="swapchip active" data-swapbet="0">Tanpa</button>
+<button type="button" class="swapchip" data-swapbet="10">10</button>
+<button type="button" class="swapchip" data-swapbet="25">25</button>
+<button type="button" class="swapchip" data-swapbet="50">50</button>
+<button type="button" class="swapchip" data-swapbet="100">100</button>
+</div>
+<button id="betSwapSend" type="button" style="width:100%;margin-top:10px;padding:12px;">Kirim Usulan</button>
+<p style="color:#aeb6dd;font-size:12px;line-height:1.5;margin-top:8px;">Pot match yang sedang jalan tidak berubah. Lawan harus setuju dulu.</p>
+</div>
+<button id="leaveMatchBtn" type="button">Keluar Match</button>
+<button id="logoutBtn">Keluar Akun</button>
 </aside>
 <main>
 <div class="card" id="modeCard">
@@ -193,13 +221,16 @@ main p,main span,main label{color:inherit}
 <div class="card" id="gameWrap">
 <div id="playersBar"></div>
 <p id="turnText"></p>
+<div id="betProposalBanner"><span id="betProposalText"></span><div class="row"><button id="betAcceptBtn" type="button">Setuju</button><button id="betRejectBtn" type="button" class="ghost">Tolak</button></div></div>
+<div id="gameNotice"></div>
+
 <div id="table">
 <div class="dropZone" id="dropLeft"></div>
 <div id="board"></div>
 
 </div>
 <div id="hand"></div>
-<p style="margin-top:12px;color:rgba(255,255,255,.85);font-size:13px;line-height:1.55;text-align:center;">Lempar aja kartunya ke tengah meja, nanti otomatis nyambung ke ujung yang cocok. Bisa tap kartu terus tap meja, atau tarik lepas. Kalau tidak ada yang cocok, giliranmu dilewatkan otomatis. Waktu giliran 60 detik.</p>
+<p style="margin-top:12px;color:rgba(255,255,255,.85);font-size:13px;line-height:1.55;text-align:center;">Lempar aja kartunya ke tengah meja, nanti otomatis nyambung ke ujung yang cocok. Bisa tap kartu terus tap meja, atau tarik lepas. Kalau kartumu lewat (tidak ada yang cocok), kamu bayar 25 koin ke pot. Menu garis tiga pas main: Berdiri buat nonton, Tukar Taruhan buat match berikutnya, Keluar Match. Waktu giliran 60 detik.</p>
 </div>
 </main>
 <script src="/socket.io/socket.io.js"></script>
@@ -371,7 +402,13 @@ function tileHtml(tile, index) {
 }
 
 function myTurn() {
+    if (typeof iAmStanding !== "undefined" && iAmStanding) return false;
+    if (typeof leftSet !== "undefined" && leftSet.has(myName)) return false;
     return mode === "ai" ? turn === 0 : turn === myIndex;
+}
+function isOut(index) {
+    return (typeof standingSet !== "undefined" && standingSet.has(players[index])) ||
+        (typeof leftSet !== "undefined" && leftSet.has(players[index]));
 }
 
 function seatPosition(i) {
@@ -389,7 +426,7 @@ function renderSeats() {
         seat.className = "seat" + (turn === i && !gameOver ? " active" : "");
         seat.style.left = x + "%";
         seat.style.top = y + "%";
-        seat.innerHTML = "<img src='" + photo + "' alt=''><div class='sname'>" + name + "</div><div class='scards'>" + hands[i].length + " kartu</div><div class='timerbar'><div class='timerfill' id='timerfill-" + i + "'></div></div>";
+        seat.innerHTML = "<img src='" + photo + "' alt=''><div class='sname'>" + name + (leftSet.has(name) ? " (Keluar)" : standingSet.has(name) ? " (Nonton)" : "") + "</div><div class='scards'>" + hands[i].length + " kartu</div><div class='timerbar'><div class='timerfill' id='timerfill-" + i + "'></div></div>";
         table.appendChild(seat);
     });
 }
@@ -462,7 +499,7 @@ document.getElementById("dropLeft").addEventListener("click", () => doPlace("lef
 function renderPlayers() {
     document.getElementById("playersBar").innerHTML = players.map((_, i) => {
         const photo = profiles[i]?.profilePhoto || "";
-        return "<div class='playerBox" + (turn === i && !gameOver ? " active" : "") + "'><img src='" + photo + "' alt=''><div style='min-width:0;'><div class='pname'>" + players[i] + "</div><div class='pinfo'>" + hands[i].length + " kartu</div></div></div>";
+        return "<div class='playerBox" + (turn === i && !gameOver ? " active" : "") + "'><img src='" + photo + "' alt=''><div style='min-width:0;'><div class='pname'>" + players[i] + (leftSet.has(players[i]) ? " (Keluar)" : standingSet.has(players[i]) ? " (Nonton)" : "") + "</div><div class='pinfo'>" + hands[i].length + " kartu</div></div></div>";
     }).join("") + "<div id='timerBox'><small>WAKTU</small><span id='timerText'>60</span></div>";
 }
 
@@ -502,7 +539,7 @@ function startTimer() {
 }
 
 function syncState() {
-    if (mode === "online") socket.emit("gapleState", { hands, stock, board, turn, gameOver });
+    if (mode === "online") socket.emit("gapleState", { hands, stock, board, turn, gameOver, standingList: [...standingSet], leftList: [...leftSet] });
 }
 
 function checkEnd() {
@@ -518,7 +555,19 @@ function checkEnd() {
         if (mode === "ai") finishAiBet("gaplek", winner === 0 ? "win" : "lose");
         return true;
     }
-    const stuck = hands.every((hand) => !hand.some(playable));
+    const activeIdx = players.map((_, i) => i).filter((i) => !leftSet.has(players[i]));
+    if (activeIdx.length === 1 && players.length > 1 && leftSet.size > 0 && !gameOver) {
+        gameOver = true;
+        clearInterval(timerInterval);
+        const winner = activeIdx[0];
+        render();
+        document.getElementById("turnText").textContent = "Pemenang: " + players[winner] + " (lawan keluar)";
+        syncState();
+        if (mode === "online") socket.emit("gapleResult", { winner: players[winner] });
+        if (mode === "ai") finishAiBet("gaplek", winner === 0 ? "win" : "lose");
+        return true;
+    }
+    const stuck = activeIdx.filter((i) => !standingSet.has(players[i])).every((i) => !hands[i].some(playable));
     if (stuck) {
         gameOver = true;
         clearInterval(timerInterval);
@@ -535,12 +584,14 @@ function checkEnd() {
     return false;
 }
 
-function showPass(playerIndex) {
+let passCounter = 0;
+let matchStamp = 0;
+function showPass(playerIndex, paid) {
     const table = document.getElementById("table");
     const [x, y] = seatPosition(playerIndex);
     const bubble = document.createElement("div");
     bubble.className = "passBubble";
-    bubble.textContent = "Lewat";
+    bubble.textContent = paid === undefined ? "Lewat! Bayar 25 koin" : "Lewat! Bayar " + paid + " koin";
     bubble.style.left = x + "%";
     bubble.style.top = y + "%";
     table.appendChild(bubble);
@@ -548,10 +599,35 @@ function showPass(playerIndex) {
     setTimeout(() => bubble.remove(), 1600);
 }
 
+async function chargePass(playerIndex) {
+    if (isOut(playerIndex) || gameOver) return;
+    if (hands[playerIndex].some(playable)) return;
+    passCounter += 1;
+    if (mode === "ai") {
+        try {
+            const res = await fetch("/api/coins/ai/pass", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (localStorage.getItem("minigame_token") || "") }, body: JSON.stringify({ matchId: aiMatchId, bot: playerIndex !== 0 }) });
+            const data = await res.json();
+            if (data.ok) {
+                showPass(playerIndex, data.paid);
+                showCoins(data.user.coins);
+                showNotice(players[playerIndex] + " lewat! Bayar " + data.paid + " koin ke pot. Pot sekarang " + data.pot + " koin.");
+                return;
+            }
+        } catch (err) {}
+        showPass(playerIndex);
+    } else if (mode === "online" && playerIndex === myIndex) {
+        socket.emit("gaplePass", { passId: matchStamp + "-" + myName + "-" + passCounter });
+    }
+}
+
 function nextTurn(extra) {
     selected = -1;
     if (checkEnd()) return;
-    turn = (turn + 1) % players.length;
+    let guard = 0;
+    do {
+        turn = (turn + 1) % players.length;
+        guard += 1;
+    } while (isOut(turn) && guard < players.length);
     render(extra);
     startTimer();
     syncState();
@@ -612,11 +688,8 @@ function doPass(reason) {
         render("Masih ada kartu yang bisa dipasang.");
         return;
     }
-    if (stock.length) {
-        render("Ambil kartu dulu dari tumpukan.");
-        return;
-    }
-    nextTurn(reason || players[turn] + " lewat.");
+    chargePass(myIndex);
+    nextTurn(reason || players[turn] + " lewat! Bayar 25 koin ke pot.");
 }
 
 function autoPassCheck() {
@@ -624,8 +697,8 @@ function autoPassCheck() {
     setTimeout(() => {
         if (gameOver || !myTurn()) return;
         if (!hands[myIndex].some(playable)) {
-            showPass(myIndex);
-            nextTurn("Tidak ada kartu yang cocok, giliran " + players[myIndex] + " dilewatkan otomatis.");
+            chargePass(myIndex);
+            nextTurn("Lewat! Bayar 25 koin ke pot. Tidak ada kartu yang cocok buat " + players[myIndex] + ".");
         } else {
             render();
             syncState();
@@ -641,8 +714,8 @@ function maybeAi() {
 
         const options = hands[aiIndex].map((tile, i) => ({ tile, i })).filter(({ tile }) => playable(tile));
         if (!options.length) {
-            showPass(aiIndex);
-            nextTurn(players[aiIndex] + " lewat.");
+            chargePass(aiIndex);
+            nextTurn(players[aiIndex] + " lewat! Bayar 25 koin ke pot.");
             return;
         }
         options.sort((a, b) => (b.tile[0] + b.tile[1]) - (a.tile[0] + a.tile[1]));
@@ -676,6 +749,12 @@ async function goFullscreen() {
 
 function startGame(newMode, names, index) {
     goFullscreen();
+    standingSet = new Set();
+    leftSet = new Set();
+    iAmStanding = false;
+    passCounter = 0;
+    matchStamp = Date.now();
+    refreshStandBtn();
     mode = newMode;
     players = names;
     myIndex = index;
@@ -754,6 +833,8 @@ socket.on("gapleError", (msg) => {
 });
 socket.on("gapleStart", (data) => { resultSent = false; if (typeof data.coins === "number") showCoins(data.coins); startGame("online", data.players, data.you); if (data.bet) document.getElementById("turnText").textContent += " Taruhan " + data.bet + " koin, pot " + data.pot + " koin."; });
 socket.on("gapleState", (state) => {
+    if (state.standingList) standingSet = new Set(state.standingList);
+    if (state.leftList) leftSet = new Set(state.leftList);
     hands = state.hands;
     stock = state.stock;
     board = state.board;
@@ -796,6 +877,137 @@ socket.on("gapleLeft", () => {
         })
         .catch(() => {});
 })();
+
+function onStandingChanged() {
+    if (gameOver) return;
+    render();
+    if (isOut(turn)) { nextTurn(players[turn] + " berdiri nonton, giliran dilewati."); return; }
+    startTimer();
+    syncState();
+    maybeAi();
+    autoPassCheck();
+}
+function onPlayerLeft(username) {
+    if (gameOver) return;
+    render();
+    if (players[turn] === username) nextTurn(username + " keluar, giliran lanjut.");
+    else if (checkEnd()) return;
+}
+socket.on("gaplePassPaid", (data) => {
+    const idx = players.indexOf(data.username);
+    if (idx >= 0) showPass(idx, data.paid);
+    showNotice(data.username + " lewat! Bayar " + data.paid + " koin ke pot. Pot sekarang " + data.pot + " koin.");
+});
+const GAME_KIND = "gaplek";
+const GAME_PREFIX = "gaple";
+let standingSet = new Set();
+let leftSet = new Set();
+let iAmStanding = false;
+let swapBet = 0;
+let noticeTimer = null;
+function showNotice(text) {
+    const el = document.getElementById("gameNotice");
+    el.textContent = text;
+    el.classList.add("show");
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => el.classList.remove("show"), 4500);
+}
+function closeDrawer() {
+    document.getElementById("menuDrawer").classList.remove("open");
+    document.getElementById("menuOverlay").classList.remove("open");
+}
+function inMatch() { return (mode === "ai" || mode === "online") && !gameOver; }
+function syncSwapChips() {
+    document.querySelectorAll(".swapchip").forEach((chip) => {
+        chip.disabled = mode === "ai" && Number(chip.dataset.swapbet) > 25;
+        chip.classList.toggle("active", Number(chip.dataset.swapbet) === swapBet);
+    });
+}
+function applyNextBet(bet) {
+    selectedBet = bet;
+    swapBet = bet;
+    document.querySelectorAll(".betchip").forEach((c) => c.classList.toggle("active", Number(c.dataset.bet) === bet));
+    syncSwapChips();
+}
+function refreshStandBtn() {
+    document.getElementById("standBtn").textContent = iAmStanding ? "Duduk Lagi" : "Berdiri (Nonton)";
+}
+document.getElementById("standBtn").addEventListener("click", () => {
+    if (!inMatch()) { showNotice("Masuk match dulu yaa, baru bisa berdiri nonton."); return; }
+    iAmStanding = !iAmStanding;
+    if (iAmStanding) standingSet.add(myName); else standingSet.delete(myName);
+    refreshStandBtn();
+    closeDrawer();
+    showNotice(iAmStanding ? "Kamu berdiri, jadi penonton. Giliranmu dilewati, taruhan tetap di pot." : "Kamu duduk lagi, ikut main lagi.");
+    if (mode === "online") socket.emit(GAME_PREFIX + "Stand", { standing: iAmStanding });
+    onStandingChanged();
+});
+document.getElementById("betSwapBtn").addEventListener("click", () => {
+    const box = document.getElementById("betSwapBox");
+    box.style.display = box.style.display === "block" ? "none" : "block";
+    syncSwapChips();
+});
+document.querySelectorAll(".swapchip").forEach((chip) => chip.addEventListener("click", () => {
+    swapBet = Number(chip.dataset.swapbet) || 0;
+    syncSwapChips();
+}));
+document.getElementById("betSwapSend").addEventListener("click", () => {
+    const bet = mode === "ai" ? Math.min(swapBet, 25) : swapBet;
+    closeDrawer();
+    if (mode === "online" && inMatch()) {
+        socket.emit(GAME_PREFIX + "BetProposal", { bet });
+        showNotice("Usulan taruhan " + bet + " koin buat match berikutnya dikirim, tunggu lawan setuju yaa.");
+    } else {
+        applyNextBet(bet);
+        showNotice("Taruhan match berikutnya: " + bet + " koin.");
+    }
+});
+document.getElementById("leaveMatchBtn").addEventListener("click", () => {
+    if (!inMatch()) { location.href = "/game"; return; }
+    if (!confirm("Keluar match? Taruhan yang sudah terpasang hangus ke lawan/pot.")) return;
+    closeDrawer();
+    if (mode === "online") socket.emit(GAME_PREFIX + "Leave");
+    if (mode === "ai") finishAiBet(GAME_KIND, "lose");
+    gameOver = true;
+    setTimeout(() => { location.href = "/game"; }, 350);
+});
+socket.on("standUpdate", (data) => {
+    standingSet = new Set(data.standingList || []);
+    leftSet = new Set(data.leftList || []);
+    iAmStanding = standingSet.has(myName);
+    refreshStandBtn();
+    showNotice(data.username === myName ? (data.standing ? "Kamu berdiri, jadi penonton." : "Kamu duduk lagi.") : (data.username + (data.standing ? " berdiri, jadi penonton." : " duduk lagi.")));
+    onStandingChanged();
+});
+socket.on("playerLeft", (data) => {
+    leftSet = new Set(data.leftList || []);
+    standingSet = new Set(data.standingList || []);
+    if (data.username !== myName) showNotice(data.username + " keluar match. Taruhannya hangus ke pot.");
+    onPlayerLeft(data.username);
+});
+socket.on("betProposal", (data) => {
+    if (data.from === myName) return;
+    document.getElementById("betProposalText").textContent = data.from + " usul taruhan match berikutnya " + data.bet + " koin. Setuju?";
+    document.getElementById("betProposalBanner").style.display = "block";
+});
+document.getElementById("betAcceptBtn").addEventListener("click", () => {
+    document.getElementById("betProposalBanner").style.display = "none";
+    socket.emit(GAME_PREFIX + "BetResponse", { accept: true });
+});
+document.getElementById("betRejectBtn").addEventListener("click", () => {
+    document.getElementById("betProposalBanner").style.display = "none";
+    socket.emit(GAME_PREFIX + "BetResponse", { accept: false });
+});
+socket.on("betAgreed", (data) => {
+    document.getElementById("betProposalBanner").style.display = "none";
+    applyNextBet(data.bet);
+    showNotice("Sepakat! Taruhan match berikutnya/rematch: " + data.bet + " koin. Pot match ini tidak berubah.");
+});
+socket.on("betRejected", (data) => {
+    document.getElementById("betProposalBanner").style.display = "none";
+    showNotice("Usulan taruhan " + data.bet + " koin ditolak " + data.by + ".");
+});
+socket.on("coinBalance", (data) => { if (typeof data.coins === "number") showCoins(data.coins); });
 </script>
 </body>
 </html>

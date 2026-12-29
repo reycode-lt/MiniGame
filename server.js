@@ -304,8 +304,37 @@ app.post("/api/coins/ai/start", (req, res) => {
     user.coins -= bet;
     writeDb(db);
     const matchId = crypto.randomBytes(12).toString("hex");
-    aiMatches.set(matchId, { username: user.username, game, bet, at: Date.now() });
+    aiMatches.set(matchId, { username: user.username, game, bet, at: Date.now(), passPotSelf: 0, passPotBot: 0, passCount: 0, lastPassAt: 0 });
     res.json({ ok: true, matchId, bet, user: publicUser(user) });
+});
+
+const PASS_FEE = 25;
+
+app.post("/api/coins/ai/pass", (req, res) => {
+    const db = readDb();
+    const user = authUser(req, db);
+    if (!user) return res.status(401).json({ ok: false, error: "Login dulu ya." });
+    const match = aiMatches.get(String(req.body.matchId || ""));
+    if (!match || match.username !== user.username) return res.status(400).json({ ok: false, error: "Match tidak ditemukan." });
+    if (match.game !== "gaplek") return res.status(400).json({ ok: false, error: "Bayar lewat cuma buat Gaplek." });
+    const now = Date.now();
+    if (now - match.lastPassAt < 1500 || match.passCount >= 30) {
+        return res.json({ ok: true, paid: 0, skipped: true, pot: match.bet + match.passPotSelf + match.passPotBot, user: publicUser(user) });
+    }
+    match.lastPassAt = now;
+    match.passCount += 1;
+    ensureCoins(user);
+    let paid = 0;
+    if (req.body.bot) {
+        paid = PASS_FEE;
+        match.passPotBot += paid;
+    } else {
+        paid = Math.min(PASS_FEE, user.coins);
+        user.coins -= paid;
+        match.passPotSelf += paid;
+        writeDb(db);
+    }
+    res.json({ ok: true, paid, pot: match.bet + match.passPotSelf + match.passPotBot, user: publicUser(user) });
 });
 
 app.post("/api/coins/ai/result", (req, res) => {
@@ -320,20 +349,26 @@ app.post("/api/coins/ai/result", (req, res) => {
     const tooFast = Date.now() - match.at < 20000;
     let payout = 0;
     let earned = 0;
+    const passSelf = match.passPotSelf || 0;
+    const passBot = match.passPotBot || 0;
     if (result === "draw" || tooFast) {
-        payout = match.bet;
+        payout = match.bet + passSelf;
         user.coins += payout;
     } else if (result === "win") {
         if (match.bet > 0) {
             const profitRoom = Math.max(0, 200 - user.coinDay.aiNet);
             const profit = Math.min(match.bet, profitRoom);
-            payout = match.bet + profit;
-            user.coinDay.aiNet += profit;
+            const botPaid = Math.min(passBot, Math.max(0, profitRoom - profit));
+            payout = match.bet + profit + passSelf + botPaid;
+            user.coinDay.aiNet += profit + botPaid;
             user.coins += payout;
-            earned = profit;
+            earned = profit + botPaid;
         } else {
-            earned = awardReward(user, WIN_REWARD[match.game], match.game + "-ai", 60);
-            payout = earned;
+            const botPaid = Math.min(passBot, Math.max(0, 200 - user.coinDay.aiNet));
+            user.coinDay.aiNet += botPaid;
+            earned = awardReward(user, WIN_REWARD[match.game], match.game + "-ai", 60) + botPaid;
+            payout = earned + passSelf;
+            user.coins += passSelf + botPaid;
         }
         user.wins = (user.wins || 0) + 1;
     } else if (match.bet === 0) {
@@ -444,6 +479,13 @@ function startMatch(room, game) {
         }
     }
     room.pot = bet * room.players.length;
+    room.passPot = 0;
+    room.passPaidBy = {};
+    room.passIds = new Set();
+    room.standing = new Set();
+    room.left = new Set();
+    room.nextBet = null;
+    room.betProposal = null;
     room.started = true;
     room.settled = false;
     room.reports = {};
@@ -457,15 +499,20 @@ function settleMatch(room, game, winnerName) {
     if (room.reportTimer) clearTimeout(room.reportTimer);
     const db = readDb();
     const bet = room.bet || 0;
+    const totalPot = (room.pot || 0) + (room.passPot || 0);
     room.players.forEach((player) => {
         const user = db.users.find((u) => u.username === player.username);
         if (!user) return;
         ensureCoins(user);
         let earned = 0;
-        if (!winnerName) {
-            if (bet > 0) { user.coins += bet; earned = bet; }
+        const hasLeft = room.left && room.left.has(player.username);
+        if (hasLeft && player.username !== winnerName) {
+            earned = 0;
+        } else if (!winnerName) {
+            const refund = bet + ((room.passPaidBy || {})[player.username] || 0);
+            if (refund > 0) { user.coins += refund; earned = refund; }
         } else if (player.username === winnerName) {
-            if (bet > 0) { user.coins += room.pot; earned = room.pot; }
+            if (totalPot > 0) { user.coins += totalPot; earned = totalPot; }
             else earned = awardReward(user, WIN_REWARD[game], game + "-online", 60);
             user.wins = (user.wins || 0) + 1;
         } else if (bet === 0) {
@@ -479,7 +526,7 @@ function settleMatch(room, game, winnerName) {
     writeDb(db);
     room.players.forEach((player) => {
         io.to(player.id).emit("coinResult", {
-            game, winner: winnerName || "", bet, pot: room.pot || 0,
+            game, winner: winnerName || "", bet, pot: (room.pot || 0) + (room.passPot || 0), passPot: room.passPot || 0,
             earned: player.earned || 0, coins: player.coins
         });
     });
@@ -493,8 +540,9 @@ function reportResult(socket, room, game, winnerName) {
     if (winner && !room.players.some((pl) => pl.username === winner)) return;
     room.reports[me.username] = winner;
     const reports = Object.values(room.reports);
+    const activeCount = room.players.filter((pl) => !(room.left && room.left.has(pl.username))).length;
     const agreed = reports.find((w) => reports.filter((x) => x === w).length >= 2);
-    if (agreed !== undefined || reports.length >= room.players.length) {
+    if (agreed !== undefined || reports.length >= Math.max(1, activeCount)) {
         settleMatch(room, game, agreed !== undefined ? agreed : reports[0]);
         return;
     }
@@ -538,6 +586,119 @@ function gapleStart(room) {
         });
     });
     return true;
+}
+
+function roomOf(socket, game) {
+    return game === "pool" ? poolRooms.get(socket.data.poolRoom) : gapleRooms.get(socket.data.gapleRoom);
+}
+
+function broadcastRoom(room, event, data) {
+    room.players.forEach((player) => io.to(player.id).emit(event, data));
+}
+
+function handleStand(socket, game, standing) {
+    const room = roomOf(socket, game);
+    if (!room || !room.started || room.settled) return;
+    const me = room.players.find((pl) => pl.id === socket.id);
+    if (!me || (room.left && room.left.has(me.username))) return;
+    if (!room.standing) room.standing = new Set();
+    if (standing) room.standing.add(me.username);
+    else room.standing.delete(me.username);
+    broadcastRoom(room, "standUpdate", { game, username: me.username, standing: !!standing, standingList: [...room.standing], leftList: [...(room.left || [])] });
+}
+
+function handleLeave(socket, game) {
+    const room = roomOf(socket, game);
+    if (!room) return;
+    const me = room.players.find((pl) => pl.id === socket.id);
+    if (!me) return;
+    if (!room.started) {
+        room.players = room.players.filter((pl) => pl.id !== socket.id);
+        broadcastRoom(room, game === "pool" ? "poolLeft" : "gapleLeft", { username: me.username });
+        if (!room.players.length) (game === "pool" ? poolRooms : gapleRooms).delete(room.code);
+        return;
+    }
+    if (room.settled) return;
+    if (!room.left) room.left = new Set();
+    if (room.left.has(me.username)) return;
+    room.left.add(me.username);
+    if (room.standing) room.standing.delete(me.username);
+    const remaining = room.players.filter((pl) => !room.left.has(pl.username));
+    broadcastRoom(room, "playerLeft", { game, username: me.username, leftList: [...room.left], standingList: [...(room.standing || [])] });
+    if (remaining.length <= 1) {
+        settleMatch(room, game, remaining.length === 1 ? remaining[0].username : "");
+        (game === "pool" ? poolRooms : gapleRooms).delete(room.code);
+    }
+}
+
+function handleBetProposal(socket, game, data) {
+    const room = roomOf(socket, game);
+    if (!room || !room.started || room.settled) return;
+    const me = room.players.find((pl) => pl.id === socket.id);
+    if (!me || (room.left && room.left.has(me.username))) return;
+    const bet = Math.floor(Number(data?.bet) || 0);
+    if (!BET_OPTIONS.includes(bet)) return socket.emit(game === "pool" ? "poolError" : "gapleError", "Pilihan taruhan tidak valid.");
+    room.betProposal = { from: me.username, bet, approvals: new Set([me.username]) };
+    broadcastRoom(room, "betProposal", { game, from: me.username, bet });
+    checkBetProposal(room, game);
+}
+
+function checkBetProposal(room, game) {
+    const proposal = room.betProposal;
+    if (!proposal) return;
+    const active = room.players.filter((pl) => !(room.left && room.left.has(pl.username)));
+    if (active.every((pl) => proposal.approvals.has(pl.username))) {
+        room.nextBet = proposal.bet;
+        room.betProposal = null;
+        broadcastRoom(room, "betAgreed", { game, bet: room.nextBet });
+    }
+}
+
+function handleBetResponse(socket, game, data) {
+    const room = roomOf(socket, game);
+    if (!room || !room.betProposal) return;
+    const me = room.players.find((pl) => pl.id === socket.id);
+    if (!me) return;
+    if (!data?.accept) {
+        const proposal = room.betProposal;
+        room.betProposal = null;
+        broadcastRoom(room, "betRejected", { game, from: proposal.from, bet: proposal.bet, by: me.username });
+        return;
+    }
+    room.betProposal.approvals.add(me.username);
+    checkBetProposal(room, game);
+}
+
+function handleGaplePass(socket, data) {
+    const room = gapleRooms.get(socket.data.gapleRoom);
+    if (!room || !room.started || room.settled) return;
+    const me = room.players.find((pl) => pl.id === socket.id);
+    if (!me || (room.left && room.left.has(me.username))) return;
+    if (room.standing && room.standing.has(me.username)) return;
+    const passId = String(data?.passId || "").slice(0, 80);
+    if (!room.passIds) room.passIds = new Set();
+    if (passId && room.passIds.has(passId)) return;
+    if (passId) room.passIds.add(passId);
+    const now = Date.now();
+    if (me.lastPassAt && now - me.lastPassAt < 1500) return;
+    me.lastPassAt = now;
+    const db = readDb();
+    const user = db.users.find((u) => u.username === me.username);
+    let paid = 0;
+    let coins = me.coins;
+    if (user && me.token && user.token === me.token) {
+        ensureCoins(user);
+        paid = Math.min(PASS_FEE, user.coins);
+        user.coins -= paid;
+        coins = user.coins;
+        me.coins = coins;
+        writeDb(db);
+    }
+    room.passPot = (room.passPot || 0) + paid;
+    if (!room.passPaidBy) room.passPaidBy = {};
+    room.passPaidBy[me.username] = (room.passPaidBy[me.username] || 0) + paid;
+    broadcastRoom(room, "gaplePassPaid", { username: me.username, paid, passPot: room.passPot, pot: (room.pot || 0) + room.passPot });
+    socket.emit("coinBalance", { coins });
 }
 
 io.on("connection", (socket) => {
@@ -617,6 +778,11 @@ io.on("connection", (socket) => {
             socket.data.poolRoom = null;
         }
     });
+
+    socket.on("poolStand", (data) => handleStand(socket, "pool", !!data?.standing));
+    socket.on("poolLeave", () => handleLeave(socket, "pool"));
+    socket.on("poolBetProposal", (data) => handleBetProposal(socket, "pool", data));
+    socket.on("poolBetResponse", (data) => handleBetResponse(socket, "pool", data));
 
     socket.on("poolResult", (data) => {
         reportResult(socket, poolRooms.get(socket.data.poolRoom), "pool", data?.winner);
@@ -698,6 +864,12 @@ io.on("connection", (socket) => {
         if (!gapleStart(room)) gapleRooms.delete(room.code);
     });
 
+    socket.on("gapleStand", (data) => handleStand(socket, "gaplek", !!data?.standing));
+    socket.on("gapleLeave", () => handleLeave(socket, "gaplek"));
+    socket.on("gapleBetProposal", (data) => handleBetProposal(socket, "gaplek", data));
+    socket.on("gapleBetResponse", (data) => handleBetResponse(socket, "gaplek", data));
+    socket.on("gaplePass", (data) => handleGaplePass(socket, data));
+
     socket.on("gapleResult", (data) => {
         reportResult(socket, gapleRooms.get(socket.data.gapleRoom), "gaplek", data?.winner);
     });
@@ -732,13 +904,10 @@ io.on("connection", (socket) => {
         broadcastOnline();
         const queueIndex = poolQueue.findIndex((p) => p.id === socket.id);
         if (queueIndex >= 0) poolQueue.splice(queueIndex, 1);
-        const room = poolRooms.get(socket.data.poolRoom);
-        if (room) {
-            room.players.forEach((player) => {
-                if (player.id !== socket.id) io.to(player.id).emit("poolLeft");
-            });
-            poolRooms.delete(room.code);
-        }
+        const gapleQueueIndex = gapleQueue.findIndex((p) => p.id === socket.id);
+        if (gapleQueueIndex >= 0) gapleQueue.splice(gapleQueueIndex, 1);
+        handleLeave(socket, "pool");
+        handleLeave(socket, "gaplek");
     });
 });
 
