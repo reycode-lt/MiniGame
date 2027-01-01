@@ -306,7 +306,7 @@ socket.on("coinResult", (data) => {
     const el = document.getElementById("turnText");
     if (el) el.textContent += data.winner ? (" Pot " + data.pot + " koin buat " + data.winner + ". Saldo kamu " + Number(data.coins).toLocaleString("id-ID") + " koin.") : (" Taruhan kembali. Saldo kamu " + Number(data.coins).toLocaleString("id-ID") + " koin.");
 });
-socket.on("connect", () => socket.emit("presence", myName));
+socket.on("connect", () => socket.emit("presence", { token: localStorage.getItem("minigame_token") || "" }));
 
 document.getElementById("hamburgerBtn").addEventListener("click", () => {
     document.getElementById("menuDrawer").classList.add("open");
@@ -316,7 +316,8 @@ document.getElementById("menuOverlay").addEventListener("click", () => {
     document.getElementById("menuDrawer").classList.remove("open");
     document.getElementById("menuOverlay").classList.remove("open");
 });
-document.getElementById("logoutBtn").addEventListener("click", () => {
+document.getElementById("logoutBtn").addEventListener("click", async () => {
+    try { await fetch("/api/logout", { method: "POST", headers: { Authorization: "Bearer " + (localStorage.getItem("minigame_token") || "") }, keepalive: true }); } catch {}
     localStorage.removeItem("minigame_token");
     localStorage.removeItem("minigame_username");
     location.href = "/";

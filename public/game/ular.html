@@ -114,7 +114,8 @@ document.getElementById("menuOverlay").addEventListener("click", () => {
     document.getElementById("menuDrawer").classList.remove("open");
     document.getElementById("menuOverlay").classList.remove("open");
 });
-document.getElementById("logoutBtn").addEventListener("click", () => {
+document.getElementById("logoutBtn").addEventListener("click", async () => {
+    try { await fetch("/api/logout", { method: "POST", headers: { Authorization: "Bearer " + (localStorage.getItem("minigame_token") || "") }, keepalive: true }); } catch {}
     localStorage.removeItem("minigame_token");
     localStorage.removeItem("minigame_username");
     location.href = "/";
@@ -156,7 +157,7 @@ myName = savedName || "Pemain";
 document.getElementById("playerName").textContent = "Main sebagai " + myName;
 fetch("/api/me", { headers: { Authorization: "Bearer " + (localStorage.getItem("minigame_token") || "") } }).then((r) => r.json()).then((d) => { if (d.ok) document.querySelectorAll("[data-coins]").forEach((el) => { el.textContent = Number(d.user.coins).toLocaleString("id-ID"); }); }).catch(() => {});
 socket.on("connect", () => {
-    socket.emit("join", myName);
+    socket.emit("join", { token: localStorage.getItem("minigame_token") || "" });
 });
 
 socket.on("joined", (data) => {

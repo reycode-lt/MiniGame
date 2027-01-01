@@ -96,7 +96,8 @@ const MG = (() => {
             document.getElementById("menuDrawer").classList.remove("open");
             ov.classList.remove("open");
         });
-        document.querySelectorAll("[data-logout]").forEach((b) => b.addEventListener("click", () => {
+        document.querySelectorAll("[data-logout]").forEach((b) => b.addEventListener("click", async () => {
+            try { await fetch("/api/logout", { method: "POST", headers: { Authorization: "Bearer " + token() }, keepalive: true }); } catch {}
             localStorage.removeItem("minigame_token");
             localStorage.removeItem("minigame_username");
             location.href = "/";
@@ -104,7 +105,7 @@ const MG = (() => {
         document.querySelectorAll("[data-daily-btn]").forEach((b) => b.addEventListener("click", claimDaily));
         if (window.io) {
             const s = io({ transports: ["websocket", "polling"] });
-            s.on("connect", () => s.emit("presence", localStorage.getItem("minigame_username") || ""));
+            s.on("connect", () => s.emit("presence", { token: token() }));
             s.on("onlineUsers", (data) => {
                 document.querySelectorAll("[data-online]").forEach((el) => { el.textContent = data.count; });
             });

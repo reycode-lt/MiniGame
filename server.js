@@ -98,8 +98,155 @@ app.use(express.static(path.join(__dirname, "public")));
 
 
 
+const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
 function hashPassword(password) {
+    const salt = crypto.randomBytes(16);
+    const derived = crypto.scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 });
+    return ["scrypt", 16384, 8, 1, salt.toString("base64"), derived.toString("base64")].join("$");
+}
+
+function legacyHashPassword(password) {
     return crypto.createHash("sha256").update("reycode-minigame:" + password).digest("hex");
+}
+
+function safeEqualText(a, b) {
+    const left = Buffer.from(String(a || ""));
+    const right = Buffer.from(String(b || ""));
+    return left.length === right.length && crypto.timingSafeEqual(left, right);
+}
+
+function verifyPassword(password, stored) {
+    const value = String(stored || "");
+    if (value.startsWith("scrypt$")) {
+        const parts = value.split("$");
+        if (parts.length !== 6) return { ok: false, legacy: false };
+        const N = Number(parts[1]);
+        const r = Number(parts[2]);
+        const pp = Number(parts[3]);
+        if (!Number.isInteger(N) || N < 1024 || N > 131072 || (N & (N - 1)) !== 0) return { ok: false, legacy: false };
+        if (!Number.isInteger(r) || r < 1 || r > 32 || !Number.isInteger(pp) || pp < 1 || pp > 16) return { ok: false, legacy: false };
+        try {
+            const salt = Buffer.from(parts[4], "base64");
+            const expected = Buffer.from(parts[5], "base64");
+            if (!salt.length || expected.length < 32 || expected.length > 128) return { ok: false, legacy: false };
+            const derived = crypto.scryptSync(password, salt, expected.length, { N, r, p: pp, maxmem: 256 * 1024 * 1024 });
+            return { ok: crypto.timingSafeEqual(derived, expected), legacy: false };
+        } catch {
+            return { ok: false, legacy: false };
+        }
+    }
+    if (/^[a-f0-9]{64}$/.test(value)) {
+        return { ok: safeEqualText(legacyHashPassword(password), value), legacy: true };
+    }
+    return { ok: false, legacy: false };
+}
+
+const DUMMY_PASSWORD_HASH = hashPassword(crypto.randomBytes(18).toString("hex"));
+
+function hashToken(token) {
+    return crypto.createHash("sha256").update(String(token)).digest("hex");
+}
+
+function issueToken(user) {
+    const token = crypto.randomBytes(32).toString("hex");
+    user.tokenHash = hashToken(token);
+    user.tokenExpiresAt = new Date(Date.now() + TOKEN_TTL_MS).toISOString();
+    delete user.token;
+    return token;
+}
+
+function userByToken(db, token) {
+    const value = String(token || "").trim();
+    if (!value || value.length > 256) return null;
+    const hashed = hashToken(value);
+    let user = db.users.find((u) => u.tokenHash && safeEqualText(u.tokenHash, hashed));
+    if (user) {
+        if (!user.tokenExpiresAt || Date.parse(user.tokenExpiresAt) <= Date.now()) {
+            delete user.tokenHash;
+            delete user.tokenExpiresAt;
+            delete user.token;
+            writeDb(db);
+            return null;
+        }
+        return user;
+    }
+    user = db.users.find((u) => u.token && safeEqualText(u.token, value));
+    if (!user) return null;
+    user.tokenHash = hashed;
+    user.tokenExpiresAt = new Date(Date.now() + TOKEN_TTL_MS).toISOString();
+    delete user.token;
+    writeDb(db);
+    return user;
+}
+
+const authAttempts = new Map();
+
+function clientIp(req) {
+    const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+    if (/^[0-9a-fA-F:.]{3,45}$/.test(forwarded)) return forwarded;
+    return String(req.socket?.remoteAddress || "unknown").slice(0, 45);
+}
+
+function pruneAttempts(key, windowMs, now) {
+    const list = (authAttempts.get(key) || []).filter((at) => now - at < windowMs);
+    if (list.length) authAttempts.set(key, list);
+    else authAttempts.delete(key);
+    return list;
+}
+
+function rateLimitRetryAfter(buckets) {
+    const now = Date.now();
+    let retryAfter = 0;
+    for (const bucket of buckets) {
+        const list = pruneAttempts(bucket.key, bucket.windowMs, now);
+        if (list.length >= bucket.limit) {
+            retryAfter = Math.max(retryAfter, Math.ceil((bucket.windowMs - (now - list[0])) / 1000));
+        }
+    }
+    return retryAfter;
+}
+
+function recordAttempts(buckets) {
+    const now = Date.now();
+    for (const bucket of buckets) {
+        const list = pruneAttempts(bucket.key, bucket.windowMs, now);
+        list.push(now);
+        authAttempts.set(bucket.key, list);
+    }
+}
+
+function clearAttempts(buckets) {
+    for (const bucket of buckets) {
+        if (bucket.clearable !== false) authAttempts.delete(bucket.key);
+    }
+}
+
+function loginBuckets(ip, username) {
+    const name = username.toLowerCase();
+    return [
+        { key: "login-ip-user:" + ip + ":" + name, limit: 8, windowMs: 15 * 60 * 1000 },
+        { key: "login-user:" + name, limit: 20, windowMs: 15 * 60 * 1000 }
+    ];
+}
+
+function registerBuckets(ip, username) {
+    const name = username.toLowerCase();
+    return [
+        { key: "register-ip-user:" + ip + ":" + name, limit: 10, windowMs: 15 * 60 * 1000 },
+        { key: "register-user:" + name, limit: 10, windowMs: 15 * 60 * 1000 },
+        { key: "register-ip:" + ip, limit: 30, windowMs: 60 * 60 * 1000, clearable: false }
+    ];
+}
+
+function authLog(event, username, ip) {
+    const name = String(username || "").replace(/[^\w .@-]/g, "").slice(0, 24);
+    console.log("[auth] " + event + " username=" + name + " ip=" + ip + " at=" + new Date().toISOString());
+}
+
+function tooManyAttempts(res, retryAfter) {
+    res.setHeader("Retry-After", String(retryAfter));
+    return res.status(429).json({ ok: false, error: "Terlalu banyak percobaan. Coba lagi dalam " + Math.max(1, Math.ceil(retryAfter / 60)) + " menit ya.", retryAfter });
 }
 
 
@@ -161,9 +308,8 @@ function awardReward(user, amount, game, cooldownSec) {
 }
 
 function authUser(req, db) {
-    const token = String(req.headers.authorization || "").replace("Bearer ", "");
-    if (!token) return null;
-    return db.users.find((u) => u.token === token) || null;
+    const token = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
+    return userByToken(db, token);
 }
 
 function publicUser(user) {
@@ -186,48 +332,83 @@ function publicUser(user) {
 app.post("/api/register", (req, res) => {
     const username = String(req.body.username || "").trim().slice(0, 24);
     const password = String(req.body.password || "");
-    if (!username || password.length < 4) {
-        return res.status(400).json({ ok: false, error: "Username dan password minimal 4 karakter." });
+    const ip = clientIp(req);
+    const buckets = registerBuckets(ip, username);
+    const retryAfter = rateLimitRetryAfter(buckets);
+    if (retryAfter) {
+        authLog("register_rate_limited", username, ip);
+        return tooManyAttempts(res, retryAfter);
     }
-    const existing = findUser(username);
-    if (existing && existing.passwordHash) {
+    recordAttempts(buckets);
+    if (!username || password.length < 6 || password.length > 128) {
+        authLog("register_failed", username, ip);
+        return res.status(400).json({ ok: false, error: "Username wajib diisi dan password minimal 6 karakter." });
+    }
+    if (findUser(username)) {
+        authLog("register_failed", username, ip);
         return res.status(409).json({ ok: false, error: "Username sudah dipakai." });
     }
-    const token = crypto.randomBytes(24).toString("hex");
-    const user = saveUser({
+    const user = {
         username,
         passwordHash: hashPassword(password),
-        token,
-        bestScore: existing?.bestScore || 0,
-        totalScore: existing?.totalScore || 0,
-        gamesPlayed: existing?.gamesPlayed || 0,
-        wins: existing?.wins || 0,
-        coins: typeof existing?.coins === "number" ? existing.coins : START_COINS,
-        lastDailyClaim: existing?.lastDailyClaim || "",
+        bestScore: 0,
+        totalScore: 0,
+        gamesPlayed: 0,
+        wins: 0,
+        coins: START_COINS,
+        lastDailyClaim: "",
         lastPlayedAt: new Date().toISOString(),
-        createdAt: existing?.createdAt || new Date().toISOString()
-    });
-    res.json({ ok: true, token, user: publicUser(user) });
+        createdAt: new Date().toISOString()
+    };
+    const token = issueToken(user);
+    saveUser(user);
+    clearAttempts(buckets);
+    authLog("register_success", username, ip);
+    res.json({ ok: true, token, tokenExpiresAt: user.tokenExpiresAt, user: publicUser(user) });
 });
 
 app.post("/api/login", (req, res) => {
     const username = String(req.body.username || "").trim().slice(0, 24);
     const password = String(req.body.password || "");
-    const user = findUser(username);
-    if (!user || user.passwordHash !== hashPassword(password)) {
+    const ip = clientIp(req);
+    const buckets = loginBuckets(ip, username);
+    const retryAfter = rateLimitRetryAfter(buckets);
+    if (retryAfter) {
+        authLog("login_rate_limited", username, ip);
+        return tooManyAttempts(res, retryAfter);
+    }
+    const user = username && password.length <= 256 ? findUser(username) : null;
+    const checked = verifyPassword(password, user?.passwordHash || DUMMY_PASSWORD_HASH);
+    if (!user || !user.passwordHash || !checked.ok) {
+        recordAttempts(buckets);
+        authLog("login_failed", username, ip);
         return res.status(401).json({ ok: false, error: "Username atau password salah." });
     }
-    user.token = crypto.randomBytes(24).toString("hex");
+    clearAttempts(buckets);
+    if (checked.legacy) user.passwordHash = hashPassword(password);
+    const token = issueToken(user);
     ensureCoins(user);
     saveUser(user);
-    res.json({ ok: true, token: user.token, user: publicUser(user) });
+    authLog("login_success", username, ip);
+    res.json({ ok: true, token, tokenExpiresAt: user.tokenExpiresAt, user: publicUser(user) });
+});
+
+app.post("/api/logout", (req, res) => {
+    const db = readDb();
+    const user = authUser(req, db);
+    if (user) {
+        delete user.tokenHash;
+        delete user.tokenExpiresAt;
+        delete user.token;
+        writeDb(db);
+        authLog("logout", user.username, clientIp(req));
+    }
+    res.json({ ok: true });
 });
 
 app.get("/api/me", (req, res) => {
-    const token = String(req.headers.authorization || "").replace("Bearer ", "");
-    if (!token) return res.status(401).json({ ok: false });
     const db = readDb();
-    const user = db.users.find((u) => u.token === token);
+    const user = authUser(req, db);
     if (!user) return res.status(401).json({ ok: false });
     if (ensureCoins(user)) writeDb(db);
     const rank = db.users.filter((u) => u.bestScore > user.bestScore).length + 1;
@@ -235,7 +416,7 @@ app.get("/api/me", (req, res) => {
 });
 
 app.get("/api/users", (req, res) => {
-    res.json({ ok: true, db: true, users: onlineList().slice(0, 100) });
+    res.json({ ok: true, db: true, count: onlineCount() });
 });
 
 app.get("/api/pringkat", (req, res) => {
@@ -247,24 +428,18 @@ app.get("/api/pringkat", (req, res) => {
 });
 
 app.post("/api/score", (req, res) => {
-    const username = String(req.body.username || "").trim().slice(0, 24);
-    const score = Math.min(1000, Math.max(0, Math.floor(Number(req.body.score) || 0)));
-    if (!username) return res.status(400).json({ ok: false, error: "username kosong" });
     const db = readDb();
-    db.scores.push({ username, score, game: String(req.body.game || "ular"), createdAt: new Date().toISOString() });
-    let user = db.users.find((u) => u.username === username);
-    if (!user) {
-        user = { username, passwordHash: "", token: "", bestScore: 0, totalScore: 0, gamesPlayed: 0, wins: 0, coins: START_COINS, lastPlayedAt: new Date().toISOString(), createdAt: new Date().toISOString() };
-        db.users.push(user);
-    }
+    const user = authUser(req, db);
+    if (!user) return res.status(401).json({ ok: false, error: "Login dulu ya." });
+    const score = Math.min(1000, Math.max(0, Math.floor(Number(req.body.score) || 0)));
+    db.scores.push({ username: user.username, score, game: String(req.body.game || "ular").slice(0, 24), createdAt: new Date().toISOString() });
     ensureCoins(user);
-    user.totalScore += score;
-    user.gamesPlayed += 1;
-    user.bestScore = Math.max(user.bestScore, score);
+    user.totalScore = (user.totalScore || 0) + score;
+    user.gamesPlayed = (user.gamesPlayed || 0) + 1;
+    user.bestScore = Math.max(user.bestScore || 0, score);
     user.lastPlayedAt = new Date().toISOString();
     let coinsEarned = 0;
-    const auth = authUser(req, db);
-    if (auth && auth.username === username && score > 0) {
+    if (score > 0) {
         coinsEarned = awardReward(user, Math.min(50, Math.floor(score / 10)), "ular", 60);
     }
     writeDb(db);
@@ -383,18 +558,12 @@ app.post("/api/coins/ai/result", (req, res) => {
 
 const onlineUsers = new Map();
 
-function onlineList() {
-    const online = new Set(onlineUsers.values());
-    return readDb().users.map((u) => ({
-        username: u.username,
-        online: online.has(u.username),
-        lastSeenAt: u.lastSeenAt || u.lastPlayedAt || u.createdAt || null
-    })).sort((a, b) => Number(b.online) - Number(a.online) || new Date(b.lastSeenAt || 0) - new Date(a.lastSeenAt || 0));
+function onlineCount() {
+    return new Set(onlineUsers.values()).size;
 }
 
 function broadcastOnline() {
-    const users = onlineList();
-    io.emit("onlineUsers", { count: users.filter((u) => u.online).length, users });
+    io.emit("onlineUsers", { count: onlineCount() });
 }
 
 const ARENA = 600;
@@ -447,12 +616,12 @@ function parseEntry(data) {
 
 function entryError(entry) {
     if (entry.bet < 0) return "Pilihan taruhan tidak valid.";
-    if (entry.bet === 0) return "";
     const db = readDb();
-    const user = db.users.find((u) => u.token && u.token === entry.token);
-    if (!user || user.username !== entry.username) return "Login dulu buat pasang taruhan koin.";
+    const user = userByToken(db, entry.token);
+    if (!user) return "Login dulu ya.";
+    entry.username = user.username;
     ensureCoins(user);
-    if (user.coins < entry.bet) return "Koin kamu tidak cukup buat taruhan " + entry.bet + ". Saldo kamu " + user.coins + " koin.";
+    if (entry.bet > 0 && user.coins < entry.bet) return "Koin kamu tidak cukup buat taruhan " + entry.bet + ". Saldo kamu " + user.coins + " koin.";
     return "";
 }
 
@@ -467,7 +636,8 @@ function startMatch(room, game) {
         ensureCoins(user);
         player.coins = user.coins;
         if (bet > 0) {
-            if (!player.token || user.token !== player.token || user.coins < bet) {
+            const tokenUser = userByToken(db, player.token);
+            if (!tokenUser || tokenUser.username !== player.username || user.coins < bet) {
                 debited.forEach((u) => { u.coins += bet; });
                 writeDb(db);
                 room.players.forEach((pl) => io.to(pl.id).emit((game === "gaplek" ? "gaple" : game) + "Error", "Ada pemain yang koinnya tidak cukup buat taruhan " + bet + ". Taruhan dibatalkan, koin kembali."));
@@ -686,7 +856,8 @@ function handleGaplePass(socket, data) {
     const user = db.users.find((u) => u.username === me.username);
     let paid = 0;
     let coins = me.coins;
-    if (user && me.token && user.token === me.token) {
+    const tokenUser = userByToken(db, me.token);
+    if (user && tokenUser && tokenUser.username === me.username) {
         ensureCoins(user);
         paid = Math.min(PASS_FEE, user.coins);
         user.coins -= paid;
@@ -702,21 +873,23 @@ function handleGaplePass(socket, data) {
 }
 
 io.on("connection", (socket) => {
-    socket.on("presence", (username) => {
-        const name = String(username || "").trim().slice(0, 24);
-        if (!name) return;
-        onlineUsers.set(socket.id, name);
-        const user = findUser(name);
-        if (user) {
-            ensureCoins(user);
-            user.lastSeenAt = new Date().toISOString();
-            saveUser(user);
-        }
+    socket.on("presence", (data) => {
+        const token = typeof data === "object" && data ? String(data.token || "") : "";
+        const db = readDb();
+        const user = userByToken(db, token);
+        if (!user) return;
+        onlineUsers.set(socket.id, user.username);
+        ensureCoins(user);
+        user.lastSeenAt = new Date().toISOString();
+        writeDb(db);
         broadcastOnline();
     });
-    socket.on("join", (username) => {
-        const name = String(username || "Pemain").trim().slice(0, 24) || "Pemain";
-        players.set(socket.id, spawnPlayer(socket.id, name));
+    socket.on("join", (data) => {
+        const token = typeof data === "object" && data ? String(data.token || "") : "";
+        const db = readDb();
+        const user = userByToken(db, token);
+        if (!user) return socket.emit("joinError", "Login dulu ya.");
+        players.set(socket.id, spawnPlayer(socket.id, user.username));
         socket.emit("joined", { id: socket.id, arena: ARENA, cell: CELL });
     });
 
@@ -765,12 +938,12 @@ io.on("connection", (socket) => {
         const entry = parseEntry(data);
         const room = poolRooms.get(code);
         if (!room) return socket.emit("poolError", "Kode ruangan tidak ditemukan.");
+        const err = entryError(entry);
+        if (err) return socket.emit("poolError", err);
         if (room.players.length >= 2) return socket.emit("poolError", "Ruangan sudah penuh.");
         if (room.players[0].id === socket.id) return socket.emit("poolError", "Itu ruangan kamu sendiri.");
         if (room.players.some((pl) => pl.username === entry.username)) return socket.emit("poolError", "Kamu sudah di ruangan ini.");
         if ((room.bet || 0) !== entry.bet) return socket.emit("poolError", "Taruhan ruangan ini " + (room.bet || 0) + " koin. Pilih taruhan " + (room.bet || 0) + " dulu, terus gabung lagi.");
-        const err = entryError(entry);
-        if (err) return socket.emit("poolError", err);
         room.players.push({ id: socket.id, ...entry });
         socket.data.poolRoom = room.code;
         if (!poolStart(room)) {
@@ -846,12 +1019,12 @@ io.on("connection", (socket) => {
         const entry = parseEntry(data);
         const room = gapleRooms.get(code);
         if (!room) return socket.emit("gapleError", "Kode ruangan tidak ditemukan.");
+        const err = entryError(entry);
+        if (err) return socket.emit("gapleError", err);
         if (room.started) return socket.emit("gapleError", "Permainan sudah mulai.");
         if (room.players.length >= 5) return socket.emit("gapleError", "Ruangan sudah penuh 5 pemain.");
         if (room.players.some((p) => p.id === socket.id || p.username === entry.username)) return socket.emit("gapleError", "Kamu sudah di ruangan ini.");
         if ((room.bet || 0) !== entry.bet) return socket.emit("gapleError", "Taruhan ruangan ini " + (room.bet || 0) + " koin. Pilih taruhan " + (room.bet || 0) + " dulu, terus gabung lagi.");
-        const err = entryError(entry);
-        if (err) return socket.emit("gapleError", err);
         room.players.push({ id: socket.id, ...entry });
         socket.data.gapleRoom = room.code;
         room.players.forEach((player) => io.to(player.id).emit("gapleRoomPlayers", { code: room.code, bet: room.bet || 0, players: room.players.map((p) => p.username) }));
@@ -958,10 +1131,8 @@ module.exports = app;
 
 
 app.post("/api/profile", (req, res) => {
-    const token = String(req.headers.authorization || "").replace("Bearer ", "");
-    if (!token) return res.status(401).json({ ok: false });
     const db = readDb();
-    const user = db.users.find((u) => u.token === token);
+    const user = authUser(req, db);
     if (!user) return res.status(401).json({ ok: false });
     const photo = String(req.body.profilePhoto || "");
     const background = String(req.body.background || "");
